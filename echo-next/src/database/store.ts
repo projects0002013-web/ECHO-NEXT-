@@ -1,3 +1,4 @@
+import { matches } from "../services/communication";
 import { openDB } from "idb";
 import { z } from "zod";
 export const settingsSchema = z.object({
@@ -29,7 +30,7 @@ const phraseSchema = z.object({
   text: z.string().trim().min(1).max(2000),
   categoryId: z.string().max(100),
   favorite: z.boolean(),
-  language: z.enum(["en", "ru", "be"]),
+  language: z.enum(["en", "ru", "be", "kk"]),
   order: z.number().int().nonnegative(),
 });
 const profileSchema = z.object({
@@ -211,7 +212,7 @@ export function searchPhrases(
       (p) =>
         (!category || p.categoryId === category) &&
         (!favorite || p.favorite) &&
-        p.text.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
+        matches(p.text+" "+(s.categories.find(c=>c.id===p.categoryId)?.name??""),query),
     )
     .sort((a, b) => a.order - b.order);
 }

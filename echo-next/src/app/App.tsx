@@ -1,3 +1,4 @@
+import {Board} from "./Board";
 import {
   useEffect,
   useId,
@@ -426,6 +427,8 @@ export default function App() {
     mq.addEventListener("change", apply);
     document.documentElement.lang = s.language;
     document.documentElement.style.fontSize = `${s.textSize}px`;
+    document.documentElement.dataset.hand=s.oneHand?"one":"both"
+    document.documentElement.dataset.columns=String(s.columns||0)
     document.documentElement.dataset.motion = s.reducedMotion
       ? "reduced"
       : "normal";
@@ -433,7 +436,7 @@ export default function App() {
       ? "high"
       : "normal";
     return () => mq.removeEventListener("change", apply);
-  }, [s.theme, s.language, s.textSize, s.reducedMotion, s.highContrast]);
+  }, [s.theme, s.language, s.textSize,s.columns,s.oneHand, s.reducedMotion, s.highContrast]);
   useEffect(() => {
     const pause = () => {
       if (document.hidden) {
@@ -541,12 +544,13 @@ export default function App() {
       if (id === speakId.current)
         update((v) => ({
           ...v,
-          history: [
+          history: v.settings.noHistory?v.history:[
             { id: crypto.randomUUID(), text: value, at: Date.now() },
             ...v.history,
           ].slice(0, 100),
         }));
     } catch (e) {
+      if(id!==speakId.current)return;
       if (e instanceof NeuralVoiceUnavailableError) {
         setShowModelOffer(true);
         setNotice(
@@ -714,7 +718,8 @@ export default function App() {
     return () => { active = false; };
   }, [ready, page]);
   const composerLanguage = resolveComposerSpeechLanguage(text, s.language, composerLanguageChoice);
-  const neuralVoiceLabel = (language: "en" | "ru" | "be") => {
+  const neuralVoiceLabel = (language: Phrase["language"]) => {
+    if(language==="kk")return "Қазақша · "+t("Device voice required","Нужен голос устройства");
     if (s.speechMode === "system") {
       return activeVoice?.name || t("Emergency device voice", "Аварийный голос устройства");
     }
@@ -754,12 +759,20 @@ export default function App() {
   );
   function card(p: Phrase) {
     return (
-      <article className="phrase-card" key={p.id}>
+      <article className="phrase-card" key={p.id} draggable onDragStart={e=>e.dataTransfer.setData("application/x-echo",p.id)} onDragOver={e=>e.preventDefault()} onDrop={e=>{
+ e.preventDefault()
+ const id=e.dataTransfer.getData("application/x-echo")
+ if(!id||id===p.id)return
+ update(v=>{const sorted=searchPhrases(v,"");const from=sorted.findIndex(item=>item.id===id);if(from<0)return v
+ const to=sorted.findIndex(item=>item.id===p.id)
+ sorted.splice(to,0,...sorted.splice(from,1))
+ return {...v,phrases:sorted.map((item,order)=>({...item,order}))}})
+}}>
         <button
           className="phrase-speak"
           onClick={() => void say(p.text, p.language)}
         >
-          <span>{p.text}</span>
+          <span>{p.icon && <span aria-hidden="true">{p.icon} </span>}{p.text}</span>
           <Volume2 size={18} />
         </button>
         <div className="phrase-meta">
@@ -767,6 +780,7 @@ export default function App() {
             {state.categories.find((c) => c.id === p.categoryId)?.name}{" "}
             <small>{p.language.toUpperCase()}</small>
           </span>
+          <button className="icon" aria-label={t("Append to message","Добавить к тексту")+" "+p.text} disabled={text.trim().length+p.text.length+(text.trim()?1:0)>2000} onClick={()=>setText([text.trim(),p.text].filter(Boolean).join(" "))}><Plus size={18}/></button>
           <button
             className={`icon favorite ${p.favorite ? "selected" : ""}`}
             aria-label={t(
@@ -834,7 +848,7 @@ export default function App() {
                 <option value="auto">{t("Auto-detect", "Автоопределение")} · {composerLanguage.toUpperCase()}</option>
                 <option value="ru">{t("Russian", "Русский")}</option>
                 <option value="en">{t("English", "Английский")}</option>
-                <option value="be">{t("Belarusian", "Белорусский")}</option>
+                <option value="kk">Қазақша</option><option value="be">{t("Belarusian", "Белорусский")}</option>
               </select>
             </label>
             <button className="voice-chip" onClick={() => go("voice")} aria-label={t("Active speech engine. Open Voice Studio", "Активный движок. Открыть Студию голоса")}>
@@ -1181,6 +1195,11 @@ export default function App() {
           {(page === "home" || page === "communicate") && (
             <>
               {composer()}
+<Board key={s.language} state={state} t={t} text={text} setText={setText} say={say} save={(value,language)=>{
+ const id=crypto.randomUUID()
+ update(v=>{const categoryId=v.categories[0]?.id??id;return {...v,categories:v.categories.length?v.categories:[{id,name:t("General","Общее")}],phrases:[...v.phrases,{id,text:value,language,categoryId,order:v.phrases.length,favorite:true}]}})
+ if(stateRef.current.phrases.some(p=>p.id===id))setNotice(t("Saved to favorites","Сохранено в избранное"))
+}}/>
               {page === "home" ? (
                 <div className="home-columns">
                   <div>
@@ -1251,7 +1270,7 @@ export default function App() {
                         {t("ON THIS DEVICE", "НА УСТРОЙСТВЕ")}
                       </span>
                     </div>
-                    {state.history.length ? (
+                    {!s.noHistory&&state.history.length ? (
                       state.history.slice(0, 5).map((h) => (
                         <button
                           className="recent-item"
@@ -1321,7 +1340,7 @@ export default function App() {
                   </div>
                   {!searchPhrases(state, query, category, favorites).length &&
                     empty()}
-                  <section className="panel history">
+                  <section hidden={s.noHistory} className="panel history">
                     <div className="section-head">
                       <h2>{t("History", "История")}</h2>
                       <button
@@ -2133,7 +2152,10 @@ export default function App() {
                       </option>
                     </select>
                   </label>
-                  <label className="checkbox">
+                  {range("volume",t("Playback volume","Громкость речи"),0,1,0.05,"")}
+{([["localFallback",t("Use an offline device voice if neural speech fails","Локальный голос устройства при сбое нейроголоса")],["noHistory",t("Pause and hide history","Приостановить и скрыть историю")],["noHints",t("Disable suggestions","Отключить подсказки")],["oneHand",t("One-handed layout","Управление одной рукой")]] as const).map(([k,label])=><label className="checkbox" key={k}><input type="checkbox" checked={!!s[k]} onChange={e=>setting(k,e.target.checked)}/><span>{label}</span></label>)}
+<label>{t("Card columns","Столбцы карточек")}<select value={s.columns??0} onChange={e=>setting("columns",+e.target.value)}>{[0,1,2,3,4].map(n=><option key={n} value={n}>{n||t("Automatic","Авто")}</option>)}</select></label>
+<label className="checkbox">
                     <input
                       type="checkbox"
                       checked={s.reducedMotion}
@@ -2383,6 +2405,7 @@ export default function App() {
                     defaultValue={editor.value?.text}
                   />
                 </label>
+                <label>{t("Symbol or emoji","Символ или эмодзи")}<input name="icon" maxLength={16} defaultValue={editor.value?.icon}/></label>
                 {state.categories.length ? (
                   <label>
                     {t("Category", "Категория")}
@@ -2418,7 +2441,7 @@ export default function App() {
                   >
                     <option value="en">English</option>
                     <option value="ru">Русский</option>
-                    <option value="be">Беларуская</option>
+                    <option value="kk">Қазақша</option><option value="be">Беларуская</option>
                   </select>
                 </label>
                 <label className="checkbox">
@@ -2497,7 +2520,7 @@ export default function App() {
     });
   }
   function range(
-    key: "rate" | "pitch" | "textSize",
+    key: "rate" | "volume" | "pitch" | "textSize",
     label: string,
     min: number,
     max: number,
@@ -2509,7 +2532,7 @@ export default function App() {
         <span>
           {label}
           <output>
-            {s[key]}
+            {s[key]??1}
             {unit}
           </output>
         </span>
@@ -2519,7 +2542,7 @@ export default function App() {
           min={min}
           max={max}
           step={step}
-          value={s[key]}
+          value={s[key]??1}
           onChange={(e) => setting(key, Number(e.target.value))}
         />
       </label>
@@ -2574,9 +2597,10 @@ export default function App() {
             { ...v, categories },
             {
               id: editor.value?.id || crypto.randomUUID(),
+              icon:String(f.get("icon")??"").trim(),
               text: String(f.get("text")).trim(),
               categoryId,
-              language: f.get("language") as "en" | "ru" | "be",
+              language: f.get("language") as Phrase["language"],
               favorite: isFavorite,
               order: editor.value?.order ?? v.phrases.length,
             },
