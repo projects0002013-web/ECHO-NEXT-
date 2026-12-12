@@ -1,3 +1,5 @@
+import { voicePackStatus } from "../services/offlineVoicePack";
+import OfflineVoicePackPanel from "./OfflineVoicePackPanel";
 import {
   useEffect,
   useId,
@@ -720,6 +722,13 @@ export default function App() {
     });
     return () => { active = false; };
   }, [ready, page]);
+  const [offlinePackCount, setOfflinePackCount] = useState(0);
+  useEffect(() => {
+    const refresh = () => { void voicePackStatus().then(setOfflinePackCount).catch(() => {}); };
+    refresh();
+    window.addEventListener("echo-voice-pack-installed", refresh);
+    return () => window.removeEventListener("echo-voice-pack-installed", refresh);
+  }, []);
   const composerLanguage = resolveComposerSpeechLanguage(text, s.language, composerLanguageChoice);
   const neuralVoiceLabel = (language: "en" | "ru" | "be") => {
     if (s.speechMode === "system") {
@@ -729,6 +738,7 @@ export default function App() {
       return t("Belarusian neural voice unavailable", "Белорусский нейроголос недоступен");
     }
     if (language === "ru") {
+      if (offlinePackCount > 0) return `ECHO Offline · ${offlinePackCount} ${t("phrases", "фраз")}`;
       const style = loadSupertonicPreferences("ru").voice;
       return supertonicAvailable === true
         ? `Supertonic · Russian · ${style}`
@@ -2076,6 +2086,7 @@ export default function App() {
                   )}
                 </section>
               </div>
+              <OfflineVoicePackPanel settings={s} />
               <LocalAiVoicePanel language={s.language} />
               <SupertonicVoicePanel language={s.language} />
             </>

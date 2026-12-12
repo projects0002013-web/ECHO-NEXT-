@@ -1,3 +1,4 @@
+import { getPackedSpeech } from "./offlineVoicePack";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { Settings } from "../database/store";
 import { adaptiveSpeechSettings } from "./adaptiveSpeech";
@@ -207,6 +208,14 @@ export class HybridSpeech implements SpeechEngine {
     if (!isCurrentRequest()) return;
     const locale = speechLocale(language);
     const languageCode = locale.split("-")[0].toLowerCase();
+    if (languageCode === "ru" && settings.speechMode !== "system") {
+      const packed = await getPackedSpeech(clean).catch(() => undefined);
+      if (!isCurrentRequest()) return;
+      if (packed) {
+        await playGeneratedAudio(packed);
+        return;
+      }
+    }
     const installedSystemVoices = await this.system.voices().catch(() => []);
     const systemVoiceAvailable =
       installedSystemVoices.length === 0 ||
