@@ -229,6 +229,7 @@ test("phrase lifecycle, persistence, favorites, theme, language and backup", asy
   await dialog.getByLabel("Add to favorites").check();
   await expect(dialog.getByLabel("Add to favorites")).toBeChecked();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await expect(
     page.getByRole("button", { name: "My test phrase", exact: true }),
   ).toBeVisible();
@@ -608,6 +609,7 @@ test("a first phrase can be saved after personal data has been cleared", async (
     .getByRole("textbox", { name: "Phrase", exact: true })
     .fill("A fresh start");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await page.getByRole("button", { name: "Communicate", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "A fresh start", exact: true }),
@@ -645,4 +647,40 @@ test("Communicate offers explicit speech language and labels neural engines rath
   await expect(composer.getByRole("button", { name: "Active speech engine. Open Voice Studio" })).toContainText("Belarusian neural voice unavailable");
   await language.selectOption("en");
   await expect(composer.getByRole("button", { name: "Active speech engine. Open Voice Studio" })).toContainText(/Kokoro|Supertonic|English neural/);
+});
+
+test("composer copies messages and preserves text when clearing accidentally", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("./");
+  await page.getByRole("button", { name: "Communicate", exact: true }).click();
+  const composer = page.locator("#composer");
+  await composer.fill("Hello, please help me communicate.");
+  await page.getByRole("button", { name: "Copy message", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Hello, please help me communicate.");
+  await page.getByRole("button", { name: "Clear text", exact: true }).click();
+  await expect(composer).toHaveValue("");
+  await page.getByRole("button", { name: "Undo clear", exact: true }).click();
+  await expect(composer).toHaveValue("Hello, please help me communicate.");
+  await expect(page.getByRole("button", { name: "Undo clear", exact: true })).toHaveCount(0);
+});
+
+test("duplicate a phrase without replacing the original", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "New phrase", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Phrase", exact: true }).fill("Original phrase for duplication");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  const search = page.getByRole("textbox", { name: "Search phrases" });
+  await search.fill("Original phrase for duplication");
+  await page.getByRole("button", { name: "Duplicate phrase", exact: true }).click();
+  await expect(dialog.getByRole("textbox", { name: "Phrase", exact: true })).toHaveValue("Original phrase for duplication");
+  await dialog.getByRole("textbox", { name: "Phrase", exact: true }).fill("Original phrase for duplication copy");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".library-row")).toHaveCount(2);
+  await page.reload();
+  await search.fill("Original phrase for duplication");
+  await expect(page.locator(".library-row")).toHaveCount(2);
 });

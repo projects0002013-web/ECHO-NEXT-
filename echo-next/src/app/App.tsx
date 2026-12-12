@@ -24,6 +24,7 @@ import {
   Mic,
   Trash2,
   Pencil,
+  Copy,
   ChevronDown,
   ShieldCheck,
   Download,
@@ -78,7 +79,7 @@ import LocalAiVoicePanel from "./LocalAiVoicePanel";
 import SupertonicVoicePanel from "./SupertonicVoicePanel";
 type Page = "home" | "communicate" | "voice" | "library" | "settings";
 type Editor =
-  | { kind: "phrase"; value?: Phrase }
+  | { kind: "phrase"; value?: Phrase; duplicate?: boolean }
   | { kind: "category"; id?: string; name?: string }
   | { kind: "profile" }
   | null;
@@ -127,6 +128,7 @@ export default function App() {
     [fatal, setFatal] = useState("");
   const [page, setPage] = useState<Page>(readRoute),
     [text, setText] = useState(""),
+    [clearedText, setClearedText] = useState(""),
     [query, setQuery] = useState(""),
     [category, setCategory] = useState(""),
     [favorites, setFavorites] = useState(false),
@@ -359,6 +361,11 @@ export default function App() {
     "This audio format cannot be played on this device.":
       "Гэты фармат аўдыя не падтрымліваецца прыладай.",
     "Delete all personal data?": "Выдаліць усе асабістыя даныя?",
+    "Duplicate phrase": "Дубляваць фразу",
+    "Copy message": "Скапіяваць паведамленне",
+    "Message copied.": "Паведамленне скапіявана.",
+    "Could not copy message.": "Не ўдалося скапіяваць паведамленне.",
+    "Undo clear": "Аднавіць тэкст",
     "Restore this backup?": "Аднавіць гэтую рэзервовую копію?",
   };
   const t = (en: string, ru: string) =>
@@ -797,7 +804,7 @@ export default function App() {
         <textarea
           id="composer"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); setClearedText(""); }}
           onKeyDown={(event) => {
             if (
               (event.ctrlKey || event.metaKey) &&
@@ -822,6 +829,20 @@ export default function App() {
             "Подсказка: Ctrl/⌘ + Enter — произнести",
           )}
         </p>
+        <div className="composer-tools">
+          <button type="button" className="outline" disabled={!text.trim()} onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(text);
+              setNotice(t("Message copied.", "Сообщение скопировано."));
+            } catch {
+              setNotice(t("Could not copy message.", "Не удалось скопировать сообщение."));
+            }
+          }}>{t("Copy message", "Копировать сообщение")}</button>
+          {!text && clearedText && <button type="button" className="outline" onClick={() => {
+            setText(clearedText);
+            setClearedText("");
+          }}>{t("Undo clear", "Отменить очистку")}</button>}
+        </div>
         <div className="composer-bottom">
           <div className="composer-voice-controls">
             <label className="composer-language">
@@ -848,7 +869,7 @@ export default function App() {
               className="icon"
               aria-label={t("Clear text", "Очистить текст")}
               disabled={!text}
-              onClick={() => setText("")}
+              onClick={() => { setClearedText(text); setText(""); }}
             >
               <X size={19} />
             </button>
@@ -1487,6 +1508,13 @@ export default function App() {
                           }
                         >
                           <Pencil size={16} />
+                        </button>
+                        <button
+                          className="icon"
+                          aria-label={t("Duplicate phrase", "Дублировать фразу")}
+                          onClick={() => setEditor({ kind: "phrase", value: p, duplicate: true })}
+                        >
+                          <Copy size={16} />
                         </button>
                         <button
                           className="icon"
@@ -2358,8 +2386,8 @@ export default function App() {
           title={
             editor.kind === "phrase"
               ? t(
-                  editor.value ? "Edit phrase" : "New phrase",
-                  editor.value ? "Редактировать фразу" : "Новая фраза",
+                  editor.duplicate ? "Duplicate phrase" : editor.value ? "Edit phrase" : "New phrase",
+                  editor.duplicate ? "Дублировать фразу" : editor.value ? "Редактировать фразу" : "Новая фраза",
                 )
               : editor.kind === "category"
                 ? t(
@@ -2573,12 +2601,12 @@ export default function App() {
           return upsertPhrase(
             { ...v, categories },
             {
-              id: editor.value?.id || crypto.randomUUID(),
+              id: editor.duplicate ? crypto.randomUUID() : editor.value?.id || crypto.randomUUID(),
               text: String(f.get("text")).trim(),
               categoryId,
               language: f.get("language") as "en" | "ru" | "be",
               favorite: isFavorite,
-              order: editor.value?.order ?? v.phrases.length,
+              order: editor.duplicate ? Math.max(-1, ...v.phrases.map(p => p.order)) + 1 : editor.value?.order ?? v.phrases.length,
             },
           );
         });
