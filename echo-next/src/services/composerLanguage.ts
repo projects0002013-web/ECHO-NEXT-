@@ -10,6 +10,7 @@ export function resolveComposerSpeechLanguage(
 ): ComposerLanguage {
   if (choice !== "auto") return choice;
   if (/[әғқңөұүһ]/iu.test(text)) return "kk";
+  if (interfaceLanguage === "kk" && /[а-яі]/iu.test(text)) return "kk";
   if (/[іўІЎ]/u.test(text)) return "be";
   // These Cyrillic letters distinguish Russian from standard Belarusian orthography.
   if (/[иёъщИЁЪЩ]/u.test(text)) return "ru";

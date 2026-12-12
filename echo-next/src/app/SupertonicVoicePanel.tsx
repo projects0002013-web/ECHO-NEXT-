@@ -23,7 +23,7 @@ import {
   summarizeVoiceMetrics,
 } from "../services/voiceMetrics";
 
-type UILanguage = "en" | "ru" | "be";
+type UILanguage = "en" | "ru" | "be" | "kk";
 type Status = "idle" | "loading" | "ready" | "generating" | "error";
 
 export default function SupertonicVoicePanel({

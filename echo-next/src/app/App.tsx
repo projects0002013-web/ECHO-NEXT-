@@ -1,5 +1,8 @@
-import {exportCards,readCards,thumbnail} from "../database/store";
-import {Board} from "./Board";
+import { exportCards, readCards, thumbnail } from "../database/store";
+import { profile, switchProfile } from "../database/profile";
+import { Tutorial } from "./Tutorial";
+import { kk, extraBe } from "./translations";
+import { Board } from "./Board";
 import {
   useMemo,
   useEffect,
@@ -75,7 +78,10 @@ import { isSupertonicModelCached } from "../services/supertonic";
 import { VoiceRecorder } from "../services/recorder";
 import { adaptiveSpeechSettings } from "../services/adaptiveSpeech";
 import { inspectVoiceSample } from "../services/voiceSample";
-import { resolveComposerSpeechLanguage, type ComposerLanguageChoice } from "../services/composerLanguage";
+import {
+  resolveComposerSpeechLanguage,
+  type ComposerLanguageChoice,
+} from "../services/composerLanguage";
 import { loadSupertonicPreferences } from "../services/supertonic";
 import LocalAiVoicePanel from "./LocalAiVoicePanel";
 import SupertonicVoicePanel from "./SupertonicVoicePanel";
@@ -149,8 +155,12 @@ export default function App() {
     } | null>(null),
     [audioUrl, setAudioUrl] = useState(""),
     [showModelOffer, setShowModelOffer] = useState(false),
-    [composerLanguageChoice, setComposerLanguageChoice] = useState<ComposerLanguageChoice>("auto"),
-    [supertonicAvailable, setSupertonicAvailable] = useState<boolean | null>(null);
+    [composerLanguageChoice, setComposerLanguageChoice] =
+      useState<ComposerLanguageChoice>("auto"),
+    [supertonicAvailable, setSupertonicAvailable] = useState<boolean | null>(
+      null,
+    );
+  const finishCapture = useRef<(() => Promise<void>) | undefined>(undefined);
   const recorder = useRef(new VoiceRecorder()),
     stateRef = useRef(state),
     queue = useRef(Promise.resolve()),
@@ -164,7 +174,10 @@ export default function App() {
     "all" | "offline" | "online"
   >("all");
   const s = state.settings;
-  const visiblePhrases=useMemo(()=>searchPhrases(state,query,category,favorites),[state,query,category,favorites]);
+  const visiblePhrases = useMemo(
+    () => searchPhrases(state, query, category, favorites),
+    [state, query, category, favorites],
+  );
   const be: Record<string, string> = {
     "Voice engine shortcuts": "Хуткі пераход да галасавых рухавікоў",
     "System TTS": "Сістэмны голас",
@@ -255,7 +268,7 @@ export default function App() {
       "Захоўвай копію сваіх фраз, налад, профіляў і запісаў. Рэзервовыя копіі ўтрымліваюць асабістыя даныя — захоўвай іх у надзейным месцы.",
     "Maximum backup size is 50 MB.":
       "Максімальны памер рэзервовай копіі — 50 МБ.",
-    "No account. No analytics. Personal phrases and audio stay in your local database. Browser storage can be cleared by the device; export regular backups.":
+    "No account. No external analytics. Personal phrases and audio stay in your local database. Browser storage can be cleared by the device; export regular backups.":
       "Без уліковага запісу і аналітыкі. Асабістыя фразы і аўдыя застаюцца ў лакальнай базе даных. Сховішча браўзера можа быць ачышчана прыладай — рэгулярна экспартуй рэзервовыя копіі.",
     "Permanently erase all phrases, recordings and settings? This cannot be undone.":
       "Незваротна выдаліць усе фразы, запісы і налады? Гэта дзеянне нельга будзе адмяніць.",
@@ -366,7 +379,13 @@ export default function App() {
     "Restore this backup?": "Аднавіць гэтую рэзервовую копію?",
   };
   const t = (en: string, ru: string) =>
-    s.language === "ru" ? ru : s.language === "be" ? (be[en] ?? en) : en;
+    s.language === "kk"
+      ? (kk[en] ?? ru)
+      : s.language === "ru"
+        ? ru
+        : s.language === "be"
+          ? (be[en] ?? extraBe[en] ?? en)
+          : en;
   useEffect(() => {
     loadState()
       .then((v) => {
@@ -379,9 +398,7 @@ export default function App() {
           "Could not read the local database. Reload or check browser storage permissions.",
         ),
       );
-    getClips()
-      .then(setClips)
-      .catch(() => setNotice("Could not read recordings."));
+
     const refresh = () => {
       speech
         .voices()
@@ -430,8 +447,8 @@ export default function App() {
     mq.addEventListener("change", apply);
     document.documentElement.lang = s.language;
     document.documentElement.style.fontSize = `${s.textSize}px`;
-    document.documentElement.dataset.hand=s.oneHand?"one":"both"
-    document.documentElement.dataset.columns=String(s.columns||0)
+    document.documentElement.dataset.hand = s.oneHand ? "one" : "both";
+    document.documentElement.dataset.columns = String(s.columns || 0);
     document.documentElement.dataset.motion = s.reducedMotion
       ? "reduced"
       : "normal";
@@ -439,12 +456,19 @@ export default function App() {
       ? "high"
       : "normal";
     return () => mq.removeEventListener("change", apply);
-  }, [s.theme, s.language, s.textSize,s.columns,s.oneHand, s.reducedMotion, s.highContrast]);
+  }, [
+    s.theme,
+    s.language,
+    s.textSize,
+    s.columns,
+    s.oneHand,
+    s.reducedMotion,
+    s.highContrast,
+  ]);
   useEffect(() => {
     const pause = () => {
       if (document.hidden) {
-        recorder.current.cancel();
-        setRecording(false);
+        void finishCapture.current?.();
         audio.current?.pause();
         void speech.stop();
         setSpeaking(false);
@@ -459,8 +483,7 @@ export default function App() {
         if (!isActive) {
           speakId.current++;
           setSpeaking(false);
-          recorder.current.cancel();
-          setRecording(false);
+          void finishCapture.current?.();
           void speech.stop();
           audio.current?.pause();
         }
@@ -542,18 +565,28 @@ export default function App() {
       await speech.speak(
         value,
         s,
-        language ?? resolveComposerSpeechLanguage(value, s.language, composerLanguageChoice),
+        language ??
+          resolveComposerSpeechLanguage(
+            value,
+            s.language,
+            composerLanguageChoice,
+          ),
       );
       if (id === speakId.current)
         update((v) => ({
           ...v,
-          history: v.settings.noHistory?v.history:[
-            { id: crypto.randomUUID(), text: value, at: Date.now() },
-            ...v.history,
-          ].slice(0, 100),
+          usage: v.settings.statistics
+            ? { spoken: (v.usage?.spoken ?? 0) + 1, shown: v.usage?.shown ?? 0 }
+            : v.usage,
+          history: v.settings.noHistory
+            ? v.history
+            : [
+                { id: crypto.randomUUID(), text: value, at: Date.now() },
+                ...v.history,
+              ].slice(0, 100),
         }));
     } catch (e) {
-      if(id!==speakId.current)return;
+      if (id !== speakId.current) return;
       if (e instanceof NeuralVoiceUnavailableError) {
         setShowModelOffer(true);
         setNotice(
@@ -594,7 +627,8 @@ export default function App() {
     setSpeaking(false);
   }
   async function endRecording() {
-    if (recordBusy) return;
+    if (!finishCapture.current) return;
+    finishCapture.current = undefined;
     setRecordBusy(true);
     setRecording(false);
     try {
@@ -638,11 +672,14 @@ export default function App() {
           void endRecording();
         },
         (message) => {
+          finishCapture.current = undefined;
           setRecording(false);
           setNotice(message);
         },
       );
-      setRecording(true);
+      finishCapture.current = endRecording;
+      if (document.hidden) await endRecording();
+      else setRecording(true);
     } catch (e) {
       setNotice((e as Error).message);
     } finally {
@@ -713,34 +750,75 @@ export default function App() {
   useEffect(() => {
     if (!ready || (page !== "home" && page !== "communicate")) return;
     let active = true;
-    void isSupertonicModelCached().then((available) => {
-      if (active) setSupertonicAvailable(available);
-    }).catch(() => {
-      if (active) setSupertonicAvailable(false);
-    });
-    return () => { active = false; };
+    void isSupertonicModelCached()
+      .then((available) => {
+        if (active) setSupertonicAvailable(available);
+      })
+      .catch(() => {
+        if (active) setSupertonicAvailable(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [ready, page]);
-  const composerLanguage = resolveComposerSpeechLanguage(text, s.language, composerLanguageChoice);
+  useEffect(() => {
+    if (page !== "voice") {
+      setClips([]);
+      return;
+    }
+    let active = true;
+    void getClips()
+      .then((items) => {
+        if (active) setClips(items);
+      })
+      .catch(() => setNotice("Could not read recordings."));
+    return () => {
+      active = false;
+    };
+  }, [page]);
+  const composerLanguage = resolveComposerSpeechLanguage(
+    text,
+    s.language,
+    composerLanguageChoice,
+  );
   const neuralVoiceLabel = (language: Phrase["language"]) => {
-    if(language==="kk")return "Қазақша · "+t("Device voice required","Нужен голос устройства");
+    if (language === "kk")
+      return (
+        "Қазақша · " + t("Device voice required", "Нужен голос устройства")
+      );
     if (s.speechMode === "system") {
-      return activeVoice?.name || t("Emergency device voice", "Аварийный голос устройства");
+      return (
+        activeVoice?.name ||
+        t("Emergency device voice", "Аварийный голос устройства")
+      );
     }
     if (language === "be") {
-      return t("Belarusian neural voice unavailable", "Белорусский нейроголос недоступен");
+      return t(
+        "Belarusian neural voice unavailable",
+        "Белорусский нейроголос недоступен",
+      );
     }
     if (language === "ru") {
       const style = loadSupertonicPreferences("ru").voice;
       return supertonicAvailable === true
         ? `Supertonic · Russian · ${style}`
         : supertonicAvailable === null
-          ? t("Checking Russian neural voice…", "Проверка русского нейроголоса…")
-          : t("Install Supertonic for Russian", "Установите Supertonic для русского");
+          ? t(
+              "Checking Russian neural voice…",
+              "Проверка русского нейроголоса…",
+            )
+          : t(
+              "Install Supertonic for Russian",
+              "Установите Supertonic для русского",
+            );
     }
     if (hasLocalAIInstallConsent()) return "Kokoro · English";
     return supertonicAvailable === true
       ? `Supertonic · English · ${loadSupertonicPreferences("en").voice}`
-      : t("Install an English neural voice", "Установите английский нейроголос");
+      : t(
+          "Install an English neural voice",
+          "Установите английский нейроголос",
+        );
   };
   const nav: [Page, typeof Home, string][] = [
     ["home", Home, t("Home", "Главная")],
@@ -762,20 +840,46 @@ export default function App() {
   );
   function card(p: Phrase) {
     return (
-      <article className="phrase-card" style={{borderInlineStartColor:state.categories.find(c=>c.id===p.categoryId)?.color,borderInlineStartWidth:5}} key={p.id} draggable onDragStart={e=>e.dataTransfer.setData("application/x-echo",p.id)} onDragOver={e=>e.preventDefault()} onDrop={e=>{
- e.preventDefault()
- const id=e.dataTransfer.getData("application/x-echo")
- if(!id||id===p.id)return
- update(v=>{const sorted=searchPhrases(v,"");const from=sorted.findIndex(item=>item.id===id);if(from<0)return v
- const to=sorted.findIndex(item=>item.id===p.id)
- sorted.splice(to,0,...sorted.splice(from,1))
- return {...v,phrases:sorted.map((item,order)=>({...item,order}))}})
-}}>
+      <article
+        className="phrase-card"
+        style={{
+          borderInlineStartColor: state.categories.find(
+            (c) => c.id === p.categoryId,
+          )?.color,
+          borderInlineStartWidth: 5,
+        }}
+        key={p.id}
+        draggable
+        onDragStart={(e) => e.dataTransfer.setData("application/x-echo", p.id)}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          const id = e.dataTransfer.getData("application/x-echo");
+          if (!id || id === p.id) return;
+          update((v) => {
+            const sorted = searchPhrases(v, "");
+            const from = sorted.findIndex((item) => item.id === id);
+            if (from < 0) return v;
+            const to = sorted.findIndex((item) => item.id === p.id);
+            sorted.splice(to, 0, ...sorted.splice(from, 1));
+            return {
+              ...v,
+              phrases: sorted.map((item, order) => ({ ...item, order })),
+            };
+          });
+        }}
+      >
         <button
           className="phrase-speak"
           onClick={() => void say(p.text, p.language)}
         >
-          {p.image&&<img width="52" height="52" loading="lazy" src={p.image} alt=""/>}<span>{p.icon && <span aria-hidden="true">{p.icon} </span>}{p.text}</span>
+          {p.image && (
+            <img width="52" height="52" loading="lazy" src={p.image} alt="" />
+          )}
+          <span>
+            {p.icon && <span aria-hidden="true">{p.icon} </span>}
+            {p.text}
+          </span>
           <Volume2 size={18} />
         </button>
         <div className="phrase-meta">
@@ -783,7 +887,20 @@ export default function App() {
             {state.categories.find((c) => c.id === p.categoryId)?.name}{" "}
             <small>{p.language.toUpperCase()}</small>
           </span>
-          <button className="icon" aria-label={t("Append to message","Добавить к тексту")+" "+p.text} disabled={text.trim().length+p.text.length+(text.trim()?1:0)>2000} onClick={()=>setText([text.trim(),p.text].filter(Boolean).join(" "))}><Plus size={18}/></button>
+          <button
+            className="icon"
+            aria-label={
+              t("Append to message", "Добавить к тексту") + " " + p.text
+            }
+            disabled={
+              text.trim().length + p.text.length + (text.trim() ? 1 : 0) > 2000
+            }
+            onClick={() =>
+              setText([text.trim(), p.text].filter(Boolean).join(" "))
+            }
+          >
+            <Plus size={18} />
+          </button>
           <button
             className={`icon favorite ${p.favorite ? "selected" : ""}`}
             aria-label={t(
@@ -846,15 +963,30 @@ export default function App() {
               <select
                 aria-label={t("Speech language", "Язык озвучки")}
                 value={composerLanguageChoice}
-                onChange={(event) => setComposerLanguageChoice(event.target.value as ComposerLanguageChoice)}
+                onChange={(event) =>
+                  setComposerLanguageChoice(
+                    event.target.value as ComposerLanguageChoice,
+                  )
+                }
               >
-                <option value="auto">{t("Auto-detect", "Автоопределение")} · {composerLanguage.toUpperCase()}</option>
+                <option value="auto">
+                  {t("Auto-detect", "Автоопределение")} ·{" "}
+                  {composerLanguage.toUpperCase()}
+                </option>
                 <option value="ru">{t("Russian", "Русский")}</option>
                 <option value="en">{t("English", "Английский")}</option>
-                <option value="kk">Қазақша</option><option value="be">{t("Belarusian", "Белорусский")}</option>
+                <option value="kk">Қазақша</option>
+                <option value="be">{t("Belarusian", "Белорусский")}</option>
               </select>
             </label>
-            <button className="voice-chip" onClick={() => go("voice")} aria-label={t("Active speech engine. Open Voice Studio", "Активный движок. Открыть Студию голоса")}>
+            <button
+              className="voice-chip"
+              onClick={() => go("voice")}
+              aria-label={t(
+                "Active speech engine. Open Voice Studio",
+                "Активный движок. Открыть Студию голоса",
+              )}
+            >
               <AudioLines size={17} />
               <span>{voiceLabel}</span>
               <ChevronDown size={14} />
@@ -1198,11 +1330,52 @@ export default function App() {
           {(page === "home" || page === "communicate") && (
             <>
               {composer()}
-<Board key={s.language} state={state} t={t} text={text} setText={setText} say={say} save={(value,language)=>{
- const id=crypto.randomUUID()
- update(v=>{const categoryId=v.categories[0]?.id??id;return {...v,categories:v.categories.length?v.categories:[{id,name:t("General","Общее")}],phrases:[...v.phrases,{id,text:value,language,categoryId,order:v.phrases.length,favorite:true}]}})
- if(stateRef.current.phrases.some(p=>p.id===id))setNotice(t("Saved to favorites","Сохранено в избранное"))
-}}/>
+              <Board
+                shown={() => {
+                  if (s.statistics)
+                    update((v) => ({
+                      ...v,
+                      usage: {
+                        shown: (v.usage?.shown ?? 0) + 1,
+                        spoken: v.usage?.spoken ?? 0,
+                      },
+                    }));
+                }}
+                key={s.language}
+                state={state}
+                t={t}
+                text={text}
+                setText={setText}
+                say={say}
+                save={(value, language) => {
+                  const id = crypto.randomUUID();
+                  update((v) => {
+                    const categoryId = v.categories[0]?.id ?? id;
+                    return {
+                      ...v,
+                      categories: v.categories.length
+                        ? v.categories
+                        : [{ id, name: t("General", "Общее") }],
+                      phrases: [
+                        ...v.phrases,
+                        {
+                          id,
+                          text: value,
+                          language,
+                          categoryId,
+                          order: v.phrases.length,
+                          favorite: true,
+                        },
+                      ],
+                    };
+                  });
+                  if (stateRef.current.phrases.some((p) => p.id === id))
+                    setNotice(t("Saved to favorites", "Сохранено в избранное"));
+                }}
+              />
+              {page === "home" && (
+                <Tutorial key={s.language} language={s.language} t={t} />
+              )}
               {page === "home" ? (
                 <div className="home-columns">
                   <div>
@@ -1273,7 +1446,7 @@ export default function App() {
                         {t("ON THIS DEVICE", "НА УСТРОЙСТВЕ")}
                       </span>
                     </div>
-                    {!s.noHistory&&state.history.length ? (
+                    {!s.noHistory && state.history.length ? (
                       state.history.slice(0, 5).map((h) => (
                         <button
                           className="recent-item"
@@ -1341,8 +1514,7 @@ export default function App() {
                   <div className="phrase-grid communicate-grid">
                     {visiblePhrases.map(card)}
                   </div>
-                  {!visiblePhrases.length &&
-                    empty()}
+                  {!visiblePhrases.length && empty()}
                   <section hidden={s.noHistory} className="panel history">
                     <div className="section-head">
                       <h2>{t("History", "История")}</h2>
@@ -1380,18 +1552,44 @@ export default function App() {
           {page === "library" && (
             <>
               {filterBar()}
-              <details className="board"><summary>{t("Transfer cards","Перенос карточек")}</summary>
-<button onClick={()=>void backup(true)}>{t("Export cards","Экспорт карточек")}</button>
-<label>{t("Import as new categories","Импортировать как новые категории")}<input type="file" accept=".json" onChange={async e=>{
-const file=e.target.files?.[0];e.target.value=""
-if(!file)return
-try{
- if(file.size>16*1024*1024)throw Error()
- const data=await readCards(await file.text())
- update(v=>({...v,categories:[...v.categories,...data.categories],phrases:[...v.phrases,...data.phrases]}))
-}catch{setNotice(t("Invalid or oversized card file","Файл повреждён или слишком велик"))}
-}}/></label></details>
-<div className="library-layout">
+              <details className="board">
+                <summary>{t("Transfer cards", "Перенос карточек")}</summary>
+                <button onClick={() => void backup(true)}>
+                  {t("Export cards", "Экспорт карточек")}
+                </button>
+                <label>
+                  {t(
+                    "Import as new categories",
+                    "Импортировать как новые категории",
+                  )}
+                  <input
+                    type="file"
+                    accept=".json"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      try {
+                        if (file.size > 16 * 1024 * 1024) throw Error();
+                        const data = await readCards(await file.text());
+                        update((v) => ({
+                          ...v,
+                          categories: [...v.categories, ...data.categories],
+                          phrases: [...v.phrases, ...data.phrases],
+                        }));
+                      } catch {
+                        setNotice(
+                          t(
+                            "Invalid or oversized card file",
+                            "Файл повреждён или слишком велик",
+                          ),
+                        );
+                      }
+                    }}
+                  />
+                </label>
+              </details>
+              <div className="library-layout">
                 <section className="panel category-list">
                   <div className="section-head">
                     <h2>{t("Categories", "Категории")}</h2>
@@ -1460,12 +1658,7 @@ try{
                   <div className="section-head">
                     <h2>
                       {t("Your phrases", "Ваши фразы")}{" "}
-                      <span className="count">
-                        {
-                          visiblePhrases
-                            .length
-                        }
-                      </span>
+                      <span className="count">{visiblePhrases.length}</span>
                     </h2>
                     <button onClick={() => setEditor({ kind: "phrase" })}>
                       <Plus size={16} />
@@ -1545,8 +1738,7 @@ try{
                       </div>
                     </div>
                   ))}
-                  {!visiblePhrases.length &&
-                    empty()}
+                  {!visiblePhrases.length && empty()}
                 </section>
               </div>
             </>
@@ -1866,7 +2058,8 @@ try{
                   <p className="field-note">
                     {t(
                       "Downloaded models run offline. Enable offline fallback in Settings to use a local device voice when needed. Explicit device mode may use network voices.",
-"Загруженные модели работают офлайн. В настройках можно разрешить резервный локальный голос. Режим голоса устройства может использовать сетевые голоса.",)}
+                      "Загруженные модели работают офлайн. В настройках можно разрешить резервный локальный голос. Режим голоса устройства может использовать сетевые голоса.",
+                    )}
                   </p>
                   <p className="field-note">
                     {t(
@@ -2088,6 +2281,35 @@ try{
             <>
               <div className="settings-grid">
                 <section className="panel">
+                  <label>
+                    {t("Local profile", "Локальный профиль")}
+                    <select
+                      aria-label={t("Local profile", "Локальный профиль")}
+                      value={profile}
+                      disabled={recording || recordBusy || speaking}
+                      onChange={async (e) => {
+                        const id = e.target.value;
+                        await queue.current;
+                        try {
+                          switchProfile(id);
+                        } catch {
+                          setNotice(
+                            t("Profile unavailable", "Профиль недоступен"),
+                          );
+                        }
+                      }}
+                    >
+                      {["1", "2", "3"].map((id) => (
+                        <option key={id}>{id}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <p>
+                    {t(
+                      "This tab uses one profile. Cards, history, recordings, backups and deletion apply to this profile only. Model files are shared.",
+                      "Вкладка использует один профиль. Карточки, история, записи, копирование и удаление относятся к текущему профилю. Файлы моделей общие.",
+                    )}
+                  </p>
                   <h2>{t("Appearance & language", "Оформление и язык")}</h2>
                   <label>
                     {t("Appearance", "Тема")}
@@ -2121,12 +2343,13 @@ try{
                       onChange={(e) =>
                         setting(
                           "language",
-                          e.target.value as "en" | "ru" | "be",
+                          e.target.value as Phrase["language"],
                         )
                       }
                     >
                       <option value="en">English</option>
                       <option value="ru">Русский</option>
+                      <option value="kk">Қазақша</option>
                       <option value="be">Беларуская</option>
                     </select>
                   </label>
@@ -2165,10 +2388,80 @@ try{
                       </option>
                     </select>
                   </label>
-                  {range("volume",t("Playback volume","Громкость речи"),0,1,0.05,"")}
-{([["localFallback",t("Use an offline device voice if neural speech fails","Локальный голос устройства при сбое нейроголоса")],["noHistory",t("Pause and hide history","Приостановить и скрыть историю")],["noHints",t("Disable suggestions","Отключить подсказки")],["oneHand",t("One-handed layout","Управление одной рукой")]] as const).map(([k,label])=><label className="checkbox" key={k}><input type="checkbox" checked={!!s[k]} onChange={e=>setting(k,e.target.checked)}/><span>{label}</span></label>)}
-<label>{t("Card columns","Столбцы карточек")}<select value={s.columns??0} onChange={e=>setting("columns",+e.target.value)}>{[0,1,2,3,4].map(n=><option key={n} value={n}>{n||t("Automatic","Авто")}</option>)}</select></label>
-<label className="checkbox">
+                  {range(
+                    "volume",
+                    t("Playback volume", "Громкость речи"),
+                    0,
+                    1,
+                    0.05,
+                    "",
+                  )}
+                  {(
+                    [
+                      [
+                        "localFallback",
+                        t(
+                          "Use an offline device voice if neural speech fails",
+                          "Локальный голос устройства при сбое нейроголоса",
+                        ),
+                      ],
+                      [
+                        "statistics",
+                        t("Local usage counts", "Локальная статистика"),
+                      ],
+                      [
+                        "noHistory",
+                        t(
+                          "Pause and hide history",
+                          "Приостановить и скрыть историю",
+                        ),
+                      ],
+                      [
+                        "noHints",
+                        t("Disable suggestions", "Отключить подсказки"),
+                      ],
+                      [
+                        "oneHand",
+                        t("One-handed layout", "Управление одной рукой"),
+                      ],
+                    ] as const
+                  ).map(([k, label]) => (
+                    <label className="checkbox" key={k}>
+                      <input
+                        type="checkbox"
+                        checked={!!s[k]}
+                        onChange={(e) => setting(k, e.target.checked)}
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                  {s.statistics && (
+                    <p>
+                      {t("Spoken", "Озвучено")} · {state.usage?.spoken ?? 0} /{" "}
+                      {t("Shown", "Показано")} · {state.usage?.shown ?? 0}{" "}
+                      <button
+                        onClick={() =>
+                          update((v) => ({ ...v, usage: undefined }))
+                        }
+                      >
+                        {t("Reset counters", "Сбросить счётчики")}
+                      </button>
+                    </p>
+                  )}
+                  <label>
+                    {t("Card columns", "Столбцы карточек")}
+                    <select
+                      value={s.columns ?? 0}
+                      onChange={(e) => setting("columns", +e.target.value)}
+                    >
+                      {[0, 1, 2, 3, 4].map((n) => (
+                        <option key={n} value={n}>
+                          {n || t("Automatic", "Авто")}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="checkbox">
                     <input
                       type="checkbox"
                       checked={s.reducedMotion}
@@ -2196,8 +2489,13 @@ try{
                   </p>
                 </section>
                 <section className="panel">
-                  <a className="text-button" href={import.meta.env.BASE_URL+"about/"}>{t("About ECHO NEXT","Об ECHO NEXT")}</a>
-<h2>{t("Backup & restore", "Резервное копирование")}</h2>
+                  <a
+                    className="text-button"
+                    href={import.meta.env.BASE_URL + "about/"}
+                  >
+                    {t("About ECHO NEXT", "Об ECHO NEXT")}
+                  </a>
+                  <h2>{t("Backup & restore", "Резервное копирование")}</h2>
                   <p>
                     {t(
                       "Keep a copy of your phrases, settings, profiles and recordings. Backups contain personal data; store them somewhere you trust.",
@@ -2274,8 +2572,8 @@ try{
                   </h2>
                   <p>
                     {t(
-                      "No account. No analytics. Personal phrases and audio stay in your local database. Browser storage can be cleared by the device; export regular backups.",
-                      "Без регистрации и аналитики. Фразы и аудио хранятся на устройстве. Браузер может очистить хранилище — создавайте резервные копии.",
+                      "No account. No external analytics. Personal phrases and audio stay in your local database. Browser storage can be cleared by the device; export regular backups.",
+                      "Без регистрации и внешней аналитики. Фразы и аудио хранятся на устройстве. Браузер может очистить хранилище — создавайте резервные копии.",
                     )}
                   </p>
                   <button
@@ -2330,39 +2628,77 @@ try{
                       "Ваши слова. Ваш голос. Ваша независимость.",
                     )}
                   </p>
-                  <details className="about-project" style={{ marginTop: "12px", maxWidth: "680px" }}>
-                    <summary style={{ cursor: "pointer", color: "var(--accent, #36c9a4)", fontWeight: 600 }}>
+                  <details
+                    className="about-project"
+                    style={{ marginTop: "12px", maxWidth: "680px" }}
+                  >
+                    <summary
+                      style={{
+                        cursor: "pointer",
+                        color: "var(--accent, #36c9a4)",
+                        fontWeight: 600,
+                      }}
+                    >
                       {t("About our project", "О нашем проекте")}
                     </summary>
                     <div style={{ paddingTop: "12px" }}>
-                      <p><strong>{t("Boss: Ari (surname not provided)", "Босс: Ари (фамилию не знаю)")}</strong></p>
-                      <p><strong>{t("Assistant: Ersa", "Помощник: Ерса")}</strong></p>
-                      <p style={{ marginTop: "12px" }}>{t(
-                        "This project is for people with speech difficulties. Our idea is to make everyday life and communication easier. Many similar apps already exist, but ECHO aims to stand out through its range of features.",
-                        "Это проект для людей с дефектами речи. Идея в том, чтобы облегчить им жизнь. Да, существует много похожих приложений и программ, но мы отличаемся разнообразием функций.",
-                      )}</p>
-                      <p style={{ marginTop: "12px" }}><strong>{t(
-                        "ECHO is designed around two ways of using voice:",
-                        "В приложении предусмотрены два режима работы с голосом:",
-                      )}</strong></p>
-                      <p style={{ marginTop: "10px" }}><strong>{t(
-                        "1. Offline mode (without internet).",
-                        "1. Офлайн-режим (без интернета).",
-                      )}</strong> {t(
-                        "ECHO provides more than 30 available voice options across its local neural voice engines, not 30 separate AI models. Download the model once, choose a voice and use it offline. On a tested device, speech generation took approximately 3–7 seconds, but speed depends on the device and phrase length.",
-                        "В ECHO доступно более 30 вариантов нейросетевых голосов, а не 30 отдельных ИИ-моделей. Достаточно один раз скачать нужную модель, выбрать голос и пользоваться им без интернета. На протестированном устройстве синтез занимал примерно 3–7 секунд, но скорость зависит от устройства и длины фразы.",
-                      )}</p>
-                      <p style={{ marginTop: "10px" }}><strong>{t(
-                        "2. Online mode (planned).",
-                        "2. Онлайн-режим (в планах).",
-                      )}</strong> {t(
-                        "Our goal is to let a person record their own voice, give explicit permission to use it, and have AI synthesize a similar voice so loved ones can hear something familiar. We hope to make setup possible from a short recording. This feature is not yet implemented, and a 5–10 word sample is not a verified requirement.",
-                        "Мы хотим, чтобы человек мог записать свой голос, дать разрешение на его использование, а ИИ создал похожую озвучку. Так родные и близкие смогут слышать привычный голос. В будущем мы хотим упростить настройку до короткого образца, возможно 5–10 слов. Сейчас эта функция ещё не реализована, а достаточность такого образца не подтверждена.",
-                      )}</p>
-                      <p style={{ marginTop: "12px" }}>{t(
-                        "The app also includes many other tools designed to make communication simpler.",
-                        "Кроме того, в приложении есть множество других функций, которые упрощают общение.",
-                      )}</p>
+                      <p>
+                        <strong>
+                          {t(
+                            "Boss: Ari (surname not provided)",
+                            "Босс: Ари (фамилию не знаю)",
+                          )}
+                        </strong>
+                      </p>
+                      <p>
+                        <strong>
+                          {t("Assistant: Ersa", "Помощник: Ерса")}
+                        </strong>
+                      </p>
+                      <p style={{ marginTop: "12px" }}>
+                        {t(
+                          "This project is for people with speech difficulties. Our idea is to make everyday life and communication easier. Many similar apps already exist, but ECHO aims to stand out through its range of features.",
+                          "Это проект для людей с дефектами речи. Идея в том, чтобы облегчить им жизнь. Да, существует много похожих приложений и программ, но мы отличаемся разнообразием функций.",
+                        )}
+                      </p>
+                      <p style={{ marginTop: "12px" }}>
+                        <strong>
+                          {t(
+                            "ECHO is designed around two ways of using voice:",
+                            "В приложении предусмотрены два режима работы с голосом:",
+                          )}
+                        </strong>
+                      </p>
+                      <p style={{ marginTop: "10px" }}>
+                        <strong>
+                          {t(
+                            "1. Offline mode (without internet).",
+                            "1. Офлайн-режим (без интернета).",
+                          )}
+                        </strong>{" "}
+                        {t(
+                          "ECHO provides more than 30 available voice options across its local neural voice engines, not 30 separate AI models. Download the model once, choose a voice and use it offline. On a tested device, speech generation took approximately 3–7 seconds, but speed depends on the device and phrase length.",
+                          "В ECHO доступно более 30 вариантов нейросетевых голосов, а не 30 отдельных ИИ-моделей. Достаточно один раз скачать нужную модель, выбрать голос и пользоваться им без интернета. На протестированном устройстве синтез занимал примерно 3–7 секунд, но скорость зависит от устройства и длины фразы.",
+                        )}
+                      </p>
+                      <p style={{ marginTop: "10px" }}>
+                        <strong>
+                          {t(
+                            "2. Online mode (planned).",
+                            "2. Онлайн-режим (в планах).",
+                          )}
+                        </strong>{" "}
+                        {t(
+                          "Our goal is to let a person record their own voice, give explicit permission to use it, and have AI synthesize a similar voice so loved ones can hear something familiar. We hope to make setup possible from a short recording. This feature is not yet implemented, and a 5–10 word sample is not a verified requirement.",
+                          "Мы хотим, чтобы человек мог записать свой голос, дать разрешение на его использование, а ИИ создал похожую озвучку. Так родные и близкие смогут слышать привычный голос. В будущем мы хотим упростить настройку до короткого образца, возможно 5–10 слов. Сейчас эта функция ещё не реализована, а достаточность такого образца не подтверждена.",
+                        )}
+                      </p>
+                      <p style={{ marginTop: "12px" }}>
+                        {t(
+                          "The app also includes many other tools designed to make communication simpler.",
+                          "Кроме того, в приложении есть множество других функций, которые упрощают общение.",
+                        )}
+                      </p>
                       <a
                         href="https://github.com/projects0002013-web/ECHO-NEXT-"
                         target="_blank"
@@ -2419,9 +2755,31 @@ try{
                     defaultValue={editor.value?.text}
                   />
                 </label>
-                <label>{t("Picture (JPEG, PNG, WebP · 5 MB)","Изображение (JPEG, PNG, WebP · 5 МБ)")}<input name="picture" type="file" accept="image/jpeg,image/png,image/webp"/></label>
-{editor.value?.image&&<label><input type="checkbox" name="removePicture"/>{t("Remove picture","Убрать изображение")}</label>}
-<label>{t("Symbol or emoji","Символ или эмодзи")}<input name="icon" maxLength={16} defaultValue={editor.value?.icon}/></label>
+                <label>
+                  {t(
+                    "Picture (JPEG, PNG, WebP · 5 MB)",
+                    "Изображение (JPEG, PNG, WebP · 5 МБ)",
+                  )}
+                  <input
+                    name="picture"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                  />
+                </label>
+                {editor.value?.image && (
+                  <label>
+                    <input type="checkbox" name="removePicture" />
+                    {t("Remove picture", "Убрать изображение")}
+                  </label>
+                )}
+                <label>
+                  {t("Symbol or emoji", "Символ или эмодзи")}
+                  <input
+                    name="icon"
+                    maxLength={16}
+                    defaultValue={editor.value?.icon}
+                  />
+                </label>
                 {state.categories.length ? (
                   <label>
                     {t("Category", "Категория")}
@@ -2457,7 +2815,8 @@ try{
                   >
                     <option value="en">English</option>
                     <option value="ru">Русский</option>
-                    <option value="kk">Қазақша</option><option value="be">Беларуская</option>
+                    <option value="kk">Қазақша</option>
+                    <option value="be">Беларуская</option>
                   </select>
                 </label>
                 <label className="checkbox">
@@ -2481,7 +2840,19 @@ try{
                 />
               </label>
             )}
-            {editor.kind==="category"&&<label>{t("Category color","Цвет категории")}<input type="color" name="color" defaultValue={state.categories.find(c=>c.id===editor.id)?.color??"#079b7d"}/></label>}
+            {editor.kind === "category" && (
+              <label>
+                {t("Category color", "Цвет категории")}
+                <input
+                  type="color"
+                  name="color"
+                  defaultValue={
+                    state.categories.find((c) => c.id === editor.id)?.color ??
+                    "#079b7d"
+                  }
+                />
+              </label>
+            )}
             <div className="modal-actions">
               <button type="button" onClick={() => setEditor(null)}>
                 {t("Cancel", "Отмена")}
@@ -2549,7 +2920,7 @@ try{
         <span>
           {label}
           <output>
-            {s[key]??1}
+            {s[key] ?? 1}
             {unit}
           </output>
         </span>
@@ -2559,17 +2930,17 @@ try{
           min={min}
           max={max}
           step={step}
-          value={s[key]??1}
+          value={s[key] ?? 1}
           onChange={(e) => setting(key, Number(e.target.value))}
         />
       </label>
     );
   }
-  async function backup(cards=false) {
+  async function backup(cards = false) {
     try {
       await queue.current;
-      const data = await (cards?exportCards:exportBackup)(stateRef.current);
-      const prefix=cards?"echo-cards":"echo-backup"
+      const data = await (cards ? exportCards : exportBackup)(stateRef.current);
+      const prefix = cards ? "echo-cards" : "echo-backup";
       if (Capacitor.getPlatform() === "android") {
         await files.exportBackup({
           data,
@@ -2599,8 +2970,12 @@ try{
     const isFavorite = f.has("favorite");
     try {
       if (editor?.kind === "phrase") {
-        const file=f.get("picture") as File
-        const image=file?.size?await thumbnail(file):f.has("removePicture")?undefined:editor.value?.image
+        const file = f.get("picture") as File;
+        const image = file?.size
+          ? await thumbnail(file)
+          : f.has("removePicture")
+            ? undefined
+            : editor.value?.image;
         const requestedCategoryId = String(
           f.get("categoryId") || editor.value?.categoryId || "",
         );
@@ -2617,7 +2992,8 @@ try{
             { ...v, categories },
             {
               id: editor.value?.id || crypto.randomUUID(),
-              image,icon:String(f.get("icon")??"").trim(),
+              image,
+              icon: String(f.get("icon") ?? "").trim(),
               text: String(f.get("text")).trim(),
               categoryId,
               language: f.get("language") as Phrase["language"],
@@ -2632,8 +3008,19 @@ try{
         update((v) => ({
           ...v,
           categories: editor.id
-            ? v.categories.map((c) => (c.id === editor.id ? { ...c, name,color:String(f.get("color")) } : c))
-            : [...v.categories, { id: crypto.randomUUID(), name,color:String(f.get("color")) }],
+            ? v.categories.map((c) =>
+                c.id === editor.id
+                  ? { ...c, name, color: String(f.get("color")) }
+                  : c,
+              )
+            : [
+                ...v.categories,
+                {
+                  id: crypto.randomUUID(),
+                  name,
+                  color: String(f.get("color")),
+                },
+              ],
         }));
       } else {
         const name = String(f.get("name")).trim();

@@ -91,5 +91,7 @@ export class VoiceRecorder {
   private release() {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = undefined;
+    this.recorder = undefined;
+    this.parts = [];
   }
 }

@@ -1,3 +1,4 @@
+import {suffix} from "../database/profile";
 import { prepareCloudflareWasm } from "./cloudflareWasm";
 export const SUPERTONIC_LANGUAGES = [
   ["en", "English"],
@@ -54,7 +55,7 @@ export type SupertonicPreferences = {
   steps: 5 | 8 | 12;
   adaptive: boolean;
 };
-const PREFERENCES_KEY = "echo-supertonic-preferences-v1";
+const PREFERENCES_KEY = "echo-supertonic-preferences-v1" + suffix;
 
 export function loadSupertonicPreferences(
   defaultLanguage: SupertonicLanguage = "en",
@@ -131,6 +132,7 @@ let runtimePromise: Promise<Runtime> | undefined;
 let downloadController = new AbortController();
 let generationController = new AbortController();
 let generationQueue: Promise<unknown> = Promise.resolve();
+export function cancelSupertonicGeneration(){generationController.abort()}
 export function cancelSupertonicOperations() {
   downloadController.abort();
   generationController.abort();

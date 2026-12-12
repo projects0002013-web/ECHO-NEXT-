@@ -10,7 +10,7 @@ import {
   synthesizeLocalAI,
 } from "./localAi";
 import {
-  cancelSupertonicOperations,
+  cancelSupertonicGeneration,
   isSupertonicModelCached,
   loadSupertonic,
   loadSupertonicPreferences,
@@ -76,7 +76,9 @@ export class BrowserSpeech implements SpeechEngine {
     const requestedLanguage = requestedLocale.split("-")[0].toLowerCase();
     const availableVoices = speechSynthesis.getVoices();
     const matchingVoices = availableVoices.filter(
-      (v) => (s.speechMode === "system" || v.localService) && v.lang.toLowerCase().split("-")[0] === requestedLanguage,
+      (v) =>
+        (s.speechMode === "system" || v.localService) &&
+        v.lang.toLowerCase().split("-")[0] === requestedLanguage,
     );
     if (matchingVoices.length === 0) {
       throw new Error(
@@ -208,13 +210,26 @@ export class HybridSpeech implements SpeechEngine {
     const clean = text.trim();
     if (!clean) return;
     const requestId = ++speechRequestId;
+    cancelLocalAIGeneration();
+    cancelSupertonicGeneration();
     const isCurrentRequest = () => requestId === speechRequestId;
     stopGeneratedAudio();
     await this.system.stop().catch(() => undefined);
     if (!isCurrentRequest()) return;
     const locale = speechLocale(language);
     const languageCode = locale.split("-")[0].toLowerCase();
-    const installedSystemVoices = await this.system.voices().catch(() => []);
+    if (settings.speechMode === "system") {
+      return this.system.speak(
+        clean,
+        adaptiveSpeechSettings(clean, settings),
+        language,
+      );
+    }
+    const [installedSystemVoices, supertonicInstalled] = await Promise.all([
+      this.system.voices().catch(() => []),
+      isSupertonicModelCached().catch(() => false),
+    ]);
+    if (!isCurrentRequest()) return;
     const systemVoiceAvailable =
       installedSystemVoices.length === 0 ||
       installedSystemVoices.some(
@@ -223,9 +238,7 @@ export class HybridSpeech implements SpeechEngine {
 
     // No cloud provider is configured yet. Do not mistake a network connection
     // for an available online TTS service.
-    const [supertonicInstalled] = await Promise.all([
-      isSupertonicModelCached().catch(() => false),
-    ]);
+
     const kokoroInstalled = isLocalAIReady() || hasLocalAIInstallConsent();
     const route = resolveVoiceRoute({
       isOnline: typeof navigator !== "undefined" && navigator.onLine,
@@ -235,17 +248,25 @@ export class HybridSpeech implements SpeechEngine {
       kokoroInstalled,
       systemVoiceAvailable,
       modePreference: settings.speechMode,
-      preferredOfflineEngine:
-        settings.speechMode === "system" ? "system" : undefined,
     });
 
     const fallback = async (error?: unknown) => {
       if (!isCurrentRequest()) return;
-      if (!settings.localFallback || !installedSystemVoices.some(v=>v.local && v.language.toLowerCase().split("-")[0]===languageCode))
-        throw new NeuralVoiceUnavailableError(locale,error);
-      await this.system.speak(clean, adaptiveSpeechSettings(clean, settings), language);
+      if (
+        !settings.localFallback ||
+        !installedSystemVoices.some(
+          (v) =>
+            v.local && v.language.toLowerCase().split("-")[0] === languageCode,
+        )
+      )
+        throw new NeuralVoiceUnavailableError(locale, error);
+      await this.system.speak(
+        clean,
+        adaptiveSpeechSettings(clean, settings),
+        language,
+      );
     };
-    if (route.engine === "system" && settings.speechMode !== "system") {
+    if (route.engine === "system") {
       return fallback();
     }
 
@@ -306,7 +327,7 @@ export class HybridSpeech implements SpeechEngine {
 
   async stop() {
     cancelLocalAIGeneration();
-    cancelSupertonicOperations();
+    cancelSupertonicGeneration();
     speechRequestId++;
     stopGeneratedAudio();
     await this.system.stop();
@@ -320,8 +341,8 @@ const systemSpeech: SpeechEngine =
 
 /**
  * Main ECHO speech entry point. It prefers already-installed offline neural
- * models. Device speech is used only when the user explicitly selects the
- * emergency system mode; model failures are surfaced instead of hidden.
+ * models. Device speech requires explicit device mode or local fallback
+ * consent. Fallback never selects a network voice.
  * Online TTS will be added only after a real provider and secure backend exist.
  */
 export const speech: SpeechEngine = new HybridSpeech(systemSpeech);
