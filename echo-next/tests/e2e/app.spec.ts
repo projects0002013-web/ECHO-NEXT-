@@ -1,6 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type Page } from "@playwright/test";
 
+// Existing workflows start with a returning visitor. Fresh visits are covered in guide.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("echo-guide-v1", "done"));
+});
+
 function logOfflineErrors(page: Page) {
   page.on("pageerror", (error) =>
     console.info("ECHO_PAGE_ERROR", error.message),

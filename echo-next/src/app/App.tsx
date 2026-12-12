@@ -1,3 +1,4 @@
+import { Guide, firstVisit, restartLabel, steps } from "./Guide";
 import { voicePackStatus } from "../services/offlineVoicePack";
 import OfflineVoicePackPanel from "./OfflineVoicePackPanel";
 import {
@@ -128,7 +129,8 @@ export default function App() {
   const [state, setState] = useState<State>(initialState),
     [ready, setReady] = useState(false),
     [fatal, setFatal] = useState("");
-  const [page, setPage] = useState<Page>(readRoute),
+  const [guide, setGuide] = useState<number | null>(() => firstVisit() ? 0 : null);
+  const [route, setPage] = useState<Page>(readRoute),
     [text, setText] = useState(""),
     [clearedText, setClearedText] = useState(""),
     [query, setQuery] = useState(""),
@@ -164,6 +166,7 @@ export default function App() {
   const [systemVoiceAvailability, setSystemVoiceAvailability] = useState<
     "all" | "offline" | "online"
   >("all");
+  const page = guide === null ? route : steps[guide][0];
   const s = state.settings;
   const be: Record<string, string> = {
     "Voice engine shortcuts": "Хуткі пераход да галасавых рухавікоў",
@@ -1005,6 +1008,7 @@ export default function App() {
     );
   return (
     <div className={`app ${s.cardSize}`}>
+      {guide !== null && <Guide language={s.language} index={guide} change={setGuide} />}
       <a
         className="skip-link"
         href="#main-content"
@@ -1338,7 +1342,7 @@ export default function App() {
                 <>
                   <div className="section-head">
                     <h2>{t("Phrase collection", "Коллекция фраз")}</h2>
-                    <button
+                    <button data-guide="add"
                       className="text-button"
                       onClick={() => setEditor({ kind: "phrase" })}
                     >
@@ -2095,7 +2099,10 @@ export default function App() {
             <>
               <div className="settings-grid">
                 <section className="panel">
-                  <h2>{t("Appearance & language", "Оформление и язык")}</h2>
+                  <button className="guide-restart" data-guide="restart" onClick={() => setGuide(0)}>
+                    {restartLabel(s.language)}
+                  </button>
+                  <h2 data-guide="appearance">{t("Appearance & language", "Оформление и язык")}</h2>
                   <label>
                     {t("Appearance", "Тема")}
                     <span className="segmented">

@@ -1,0 +1,140 @@
+html.guiding {
+  overflow: hidden;
+  scroll-behavior: auto;
+  overflow-anchor: none;
+}
+.guiding .app {
+  padding-bottom: 100dvh;
+}
+.guiding .voice-engine-nav {
+  position: relative;
+  top: auto;
+}
+.guiding .sidebar {
+  visibility: hidden;
+}
+dialog.echo-guide {
+  position: fixed;
+  inset: auto 0 max(12px, env(safe-area-inset-bottom));
+  margin: 0 auto;
+  width: min(550px, calc(100% - 24px));
+  max-width: none;
+  max-height: 66dvh;
+  overflow: auto;
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 45px #0003;
+  font-size: max(16px, 1rem);
+  line-height: 1.45;
+  overscroll-behavior: contain;
+}
+dialog.echo-guide::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+.guide-ring {
+  z-index: 1000;
+  position: fixed;
+  pointer-events: none;
+  border-radius: 14px;
+  outline: 3px solid white;
+  box-shadow:
+    0 0 0 7px #008268,
+    0 0 0 200vmax #061425bf;
+}
+.guide-brand,
+.echo-guide progress,
+.echo-guide h2,
+.echo-guide p,
+.guide-controls {
+  position: relative;
+}
+.guide-brand {
+  display: flex;
+  justify-content: space-between;
+  color: var(--accent);
+  font-weight: 750;
+}
+.echo-guide progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 9px 0 14px;
+  accent-color: var(--accent);
+}
+.echo-guide h2 {
+  font-size: 1.35em;
+  line-height: 1.2;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.echo-guide p {
+  color: var(--text);
+  margin: 8px 0 18px;
+}
+.guide-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.guide-controls button,
+.app button.guide-restart {
+  min-height: 50px;
+  height: auto;
+  white-space: normal;
+  font-size: 1em;
+  line-height: 1.25;
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-weight: 650;
+}
+.guide-controls button {
+  flex: 1 1 auto;
+}
+.guide-controls button:not(.primary),
+.app button.guide-restart {
+  background: var(--tint);
+  color: var(--accent);
+}
+.echo-guide button:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+.app button.guide-restart {
+  margin-bottom: 18px;
+}
+@media (max-height: 500px) {
+  dialog.echo-guide {
+    padding: 12px;
+    max-height: 64dvh;
+  }
+  .echo-guide progress {
+    margin: 3px 0;
+  }
+  .echo-guide p {
+    margin: 4px 0 10px;
+  }
+}
+.echo-guide progress::-webkit-progress-bar {
+  background: var(--line);
+  border-radius: 8px;
+}
+.echo-guide progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 8px;
+}
+.echo-guide progress {
+  appearance: none;
+  border: none;
+}
+@media (max-height: 500px) {
+  .echo-guide h2 {
+    font-size: 1.1em;
+  }
+  .echo-guide p {
+    line-height: 1.25;
+  }
+}
