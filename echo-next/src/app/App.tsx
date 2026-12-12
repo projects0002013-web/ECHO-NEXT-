@@ -506,7 +506,7 @@ export default function App() {
     },
     [audioUrl],
   );
-  function update(fn: (v: State) => State) {
+  function update(fn: (v: State) => State, onCommitted?: () => void) {
     const parsed = stateSchema.safeParse(fn(stateRef.current));
     if (!parsed.success) {
       setNotice(
@@ -522,6 +522,7 @@ export default function App() {
     setState(next);
     queue.current = queue.current
       .then(() => saveState(next))
+      .then(() => onCommitted?.())
       .catch(() =>
         setNotice(
           t(
@@ -1349,28 +1350,32 @@ export default function App() {
                 say={say}
                 save={(value, language) => {
                   const id = crypto.randomUUID();
-                  update((v) => {
-                    const categoryId = v.categories[0]?.id ?? id;
-                    return {
-                      ...v,
-                      categories: v.categories.length
-                        ? v.categories
-                        : [{ id, name: t("General", "Общее") }],
-                      phrases: [
-                        ...v.phrases,
-                        {
-                          id,
-                          text: value,
-                          language,
-                          categoryId,
-                          order: v.phrases.length,
-                          favorite: true,
-                        },
-                      ],
-                    };
-                  });
-                  if (stateRef.current.phrases.some((p) => p.id === id))
-                    setNotice(t("Saved to favorites", "Сохранено в избранное"));
+                  update(
+                    (v) => {
+                      const categoryId = v.categories[0]?.id ?? id;
+                      return {
+                        ...v,
+                        categories: v.categories.length
+                          ? v.categories
+                          : [{ id, name: t("General", "Общее") }],
+                        phrases: [
+                          ...v.phrases,
+                          {
+                            id,
+                            text: value,
+                            language,
+                            categoryId,
+                            order: v.phrases.length,
+                            favorite: true,
+                          },
+                        ],
+                      };
+                    },
+                    () =>
+                      setNotice(
+                        t("Saved to favorites", "Сохранено в избранное"),
+                      ),
+                  );
                 }}
               />
               {page === "home" && (

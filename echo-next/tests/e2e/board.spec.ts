@@ -18,6 +18,9 @@ test("build, undo, present and save a phrase on a narrow screen", async ({
   await page.keyboard.press("Escape");
   await board.getByText("Save sentence").click();
   await expect(
+    page.getByText("Saved to favorites", { exact: true }),
+  ).toBeVisible();
+  await expect(
     page.locator(".phrase-speak").filter({ hasText: "Я хочу воды" }),
   ).toBeVisible();
   await page.reload();
