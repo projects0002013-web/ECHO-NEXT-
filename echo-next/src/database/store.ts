@@ -1,6 +1,12 @@
 import { openDB } from "idb";
 import { z } from "zod";
 export const settingsSchema = z.object({
+  volume: z.number().min(0).max(1).optional(),
+  localFallback: z.boolean().optional(),
+  noHistory: z.boolean().optional(),
+  noHints: z.boolean().optional(),
+  oneHand: z.boolean().optional(),
+  columns: z.number().int().min(0).max(4).optional(),
   theme: z.enum(["light", "dark", "system"]),
   language: z.enum(["en", "ru", "be"]),
   adaptiveVoice: z.enum(["off", "smart"]).default("off"),
@@ -19,6 +25,7 @@ const categorySchema = z.object({
 });
 const phraseSchema = z.object({
   id: z.string().min(1).max(100),
+  icon: z.string().max(16).optional(),
   text: z.string().trim().min(1).max(2000),
   categoryId: z.string().max(100),
   favorite: z.boolean(),
