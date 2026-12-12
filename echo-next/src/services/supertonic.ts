@@ -211,26 +211,16 @@ export async function loadSupertonic(
       });
       let result: { textToSpeech: any; cfgs: any } | undefined;
       try {
-        try {
-          result = await runtime.loadTextToSpeech(
-            ONNX_DIR,
-            {
-              executionProviders: ["webgpu"],
-              graphOptimizationLevel: "all",
-            },
-            onProgress,
-          );
-        } catch {
-          downloadController.signal.throwIfAborted();
-          result = await runtime.loadTextToSpeech(
-            ONNX_DIR,
-            {
-              executionProviders: ["wasm"],
-              graphOptimizationLevel: "all",
-            },
-            onProgress,
-          );
-        }
+        // WebGPU can initialize successfully but fail during Gather inference.
+        // Use the portable CPU backend for reliable offline speech generation.
+        result = await runtime.loadTextToSpeech(
+          ONNX_DIR,
+          {
+            executionProviders: ["wasm"],
+            graphOptimizationLevel: "all",
+          },
+          onProgress,
+        );
         // Cache every small preset style during the explicit model install so
         // any selected voice remains available after the device goes offline.
         await Promise.all(
