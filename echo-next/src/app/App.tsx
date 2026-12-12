@@ -1,5 +1,7 @@
+import {exportCards,readCards,thumbnail} from "../database/store";
 import {Board} from "./Board";
 import {
+  useMemo,
   useEffect,
   useId,
   useRef,
@@ -162,6 +164,7 @@ export default function App() {
     "all" | "offline" | "online"
   >("all");
   const s = state.settings;
+  const visiblePhrases=useMemo(()=>searchPhrases(state,query,category,favorites),[state,query,category,favorites]);
   const be: Record<string, string> = {
     "Voice engine shortcuts": "Хуткі пераход да галасавых рухавікоў",
     "System TTS": "Сістэмны голас",
@@ -759,7 +762,7 @@ export default function App() {
   );
   function card(p: Phrase) {
     return (
-      <article className="phrase-card" key={p.id} draggable onDragStart={e=>e.dataTransfer.setData("application/x-echo",p.id)} onDragOver={e=>e.preventDefault()} onDrop={e=>{
+      <article className="phrase-card" style={{borderInlineStartColor:state.categories.find(c=>c.id===p.categoryId)?.color,borderInlineStartWidth:5}} key={p.id} draggable onDragStart={e=>e.dataTransfer.setData("application/x-echo",p.id)} onDragOver={e=>e.preventDefault()} onDrop={e=>{
  e.preventDefault()
  const id=e.dataTransfer.getData("application/x-echo")
  if(!id||id===p.id)return
@@ -772,7 +775,7 @@ export default function App() {
           className="phrase-speak"
           onClick={() => void say(p.text, p.language)}
         >
-          <span>{p.icon && <span aria-hidden="true">{p.icon} </span>}{p.text}</span>
+          {p.image&&<img width="52" height="52" loading="lazy" src={p.image} alt=""/>}<span>{p.icon && <span aria-hidden="true">{p.icon} </span>}{p.text}</span>
           <Volume2 size={18} />
         </button>
         <div className="phrase-meta">
@@ -1336,9 +1339,9 @@ export default function App() {
                   </div>
                   {filterBar()}
                   <div className="phrase-grid communicate-grid">
-                    {searchPhrases(state, query, category, favorites).map(card)}
+                    {visiblePhrases.map(card)}
                   </div>
-                  {!searchPhrases(state, query, category, favorites).length &&
+                  {!visiblePhrases.length &&
                     empty()}
                   <section hidden={s.noHistory} className="panel history">
                     <div className="section-head">
@@ -1377,7 +1380,18 @@ export default function App() {
           {page === "library" && (
             <>
               {filterBar()}
-              <div className="library-layout">
+              <details className="board"><summary>{t("Transfer cards","Перенос карточек")}</summary>
+<button onClick={()=>void backup(true)}>{t("Export cards","Экспорт карточек")}</button>
+<label>{t("Import as new categories","Импортировать как новые категории")}<input type="file" accept=".json" onChange={async e=>{
+const file=e.target.files?.[0];e.target.value=""
+if(!file)return
+try{
+ if(file.size>16*1024*1024)throw Error()
+ const data=await readCards(await file.text())
+ update(v=>({...v,categories:[...v.categories,...data.categories],phrases:[...v.phrases,...data.phrases]}))
+}catch{setNotice(t("Invalid or oversized card file","Файл повреждён или слишком велик"))}
+}}/></label></details>
+<div className="library-layout">
                 <section className="panel category-list">
                   <div className="section-head">
                     <h2>{t("Categories", "Категории")}</h2>
@@ -1448,7 +1462,7 @@ export default function App() {
                       {t("Your phrases", "Ваши фразы")}{" "}
                       <span className="count">
                         {
-                          searchPhrases(state, query, category, favorites)
+                          visiblePhrases
                             .length
                         }
                       </span>
@@ -1458,7 +1472,7 @@ export default function App() {
                       {t("Add", "Добавить")}
                     </button>
                   </div>
-                  {searchPhrases(state, query, category, favorites).map((p) => (
+                  {visiblePhrases.map((p) => (
                     <div className="library-row" key={p.id}>
                       <button
                         className="library-text"
@@ -1531,7 +1545,7 @@ export default function App() {
                       </div>
                     </div>
                   ))}
-                  {!searchPhrases(state, query, category, favorites).length &&
+                  {!visiblePhrases.length &&
                     empty()}
                 </section>
               </div>
@@ -1851,9 +1865,8 @@ export default function App() {
                   </label>
                   <p className="field-note">
                     {t(
-                      "Automatic and Neural modes use downloaded offline models. If no matching neural voice is ready, ECHO shows a warning instead of silently changing the voice or language. The emergency device voice works only when you explicitly select it. No text is sent online.",
-                      "Автоматический режим и режим нейроголоса используют скачанные офлайн-модели. Если подходящий голос не готов, ECHO показывает предупреждение и не меняет голос или язык незаметно. Аварийный голос устройства работает только после явного выбора. Текст не отправляется в интернет.",
-                    )}
+                      "Downloaded models run offline. Enable offline fallback in Settings to use a local device voice when needed. Explicit device mode may use network voices.",
+"Загруженные модели работают офлайн. В настройках можно разрешить резервный локальный голос. Режим голоса устройства может использовать сетевые голоса.",)}
                   </p>
                   <p className="field-note">
                     {t(
@@ -2183,7 +2196,8 @@ export default function App() {
                   </p>
                 </section>
                 <section className="panel">
-                  <h2>{t("Backup & restore", "Резервное копирование")}</h2>
+                  <a className="text-button" href={import.meta.env.BASE_URL+"about/"}>{t("About ECHO NEXT","Об ECHO NEXT")}</a>
+<h2>{t("Backup & restore", "Резервное копирование")}</h2>
                   <p>
                     {t(
                       "Keep a copy of your phrases, settings, profiles and recordings. Backups contain personal data; store them somewhere you trust.",
@@ -2405,7 +2419,9 @@ export default function App() {
                     defaultValue={editor.value?.text}
                   />
                 </label>
-                <label>{t("Symbol or emoji","Символ или эмодзи")}<input name="icon" maxLength={16} defaultValue={editor.value?.icon}/></label>
+                <label>{t("Picture (JPEG, PNG, WebP · 5 MB)","Изображение (JPEG, PNG, WebP · 5 МБ)")}<input name="picture" type="file" accept="image/jpeg,image/png,image/webp"/></label>
+{editor.value?.image&&<label><input type="checkbox" name="removePicture"/>{t("Remove picture","Убрать изображение")}</label>}
+<label>{t("Symbol or emoji","Символ или эмодзи")}<input name="icon" maxLength={16} defaultValue={editor.value?.icon}/></label>
                 {state.categories.length ? (
                   <label>
                     {t("Category", "Категория")}
@@ -2465,6 +2481,7 @@ export default function App() {
                 />
               </label>
             )}
+            {editor.kind==="category"&&<label>{t("Category color","Цвет категории")}<input type="color" name="color" defaultValue={state.categories.find(c=>c.id===editor.id)?.color??"#079b7d"}/></label>}
             <div className="modal-actions">
               <button type="button" onClick={() => setEditor(null)}>
                 {t("Cancel", "Отмена")}
@@ -2548,14 +2565,15 @@ export default function App() {
       </label>
     );
   }
-  async function backup() {
+  async function backup(cards=false) {
     try {
       await queue.current;
-      const data = await exportBackup(stateRef.current);
+      const data = await (cards?exportCards:exportBackup)(stateRef.current);
+      const prefix=cards?"echo-cards":"echo-backup"
       if (Capacitor.getPlatform() === "android") {
         await files.exportBackup({
           data,
-          name: `echo-backup-${new Date().toISOString().slice(0, 10)}.json`,
+          name: `${prefix}-${new Date().toISOString().slice(0, 10)}.json`,
         });
         setNotice(t("Backup exported.", "Копия экспортирована."));
         return;
@@ -2565,7 +2583,7 @@ export default function App() {
       );
       const a = document.createElement("a");
       a.href = url;
-      a.download = `echo-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `${prefix}-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
@@ -2581,6 +2599,8 @@ export default function App() {
     const isFavorite = f.has("favorite");
     try {
       if (editor?.kind === "phrase") {
+        const file=f.get("picture") as File
+        const image=file?.size?await thumbnail(file):f.has("removePicture")?undefined:editor.value?.image
         const requestedCategoryId = String(
           f.get("categoryId") || editor.value?.categoryId || "",
         );
@@ -2597,7 +2617,7 @@ export default function App() {
             { ...v, categories },
             {
               id: editor.value?.id || crypto.randomUUID(),
-              icon:String(f.get("icon")??"").trim(),
+              image,icon:String(f.get("icon")??"").trim(),
               text: String(f.get("text")).trim(),
               categoryId,
               language: f.get("language") as Phrase["language"],
@@ -2612,8 +2632,8 @@ export default function App() {
         update((v) => ({
           ...v,
           categories: editor.id
-            ? v.categories.map((c) => (c.id === editor.id ? { ...c, name } : c))
-            : [...v.categories, { id: crypto.randomUUID(), name }],
+            ? v.categories.map((c) => (c.id === editor.id ? { ...c, name,color:String(f.get("color")) } : c))
+            : [...v.categories, { id: crypto.randomUUID(), name,color:String(f.get("color")) }],
         }));
       } else {
         const name = String(f.get("name")).trim();
