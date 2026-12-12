@@ -2750,3 +2750,25 @@ button:disabled {
 @media (max-width: 700px) {
   .library-row .row-tools { flex-wrap: wrap; overflow-x: visible; }
 }
+
+/* High-priority communication controls and optional simplified workspace. */
+.quick-communication {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 18px;
+}
+.quick-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.quick-heading h2 { font-size: 1rem; margin: 0; }
+.quick-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.quick-actions button { min-height: 52px; white-space: normal; overflow-wrap: anywhere; }
+.quick-response { font-size: 1.05rem; font-weight: 700; }
+.large .phrase-speak, .simple-mode .phrase-speak { min-height: 112px; font-size: 1.2rem; padding: 20px; }
+.simple-mode .phrase-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.simple-mode .quick-actions button { min-height: 68px; font-size: 1.15rem; }
+.speaking-card { box-shadow: inset 0 0 0 2px var(--accent); }
+@media (max-width: 600px) {
+  .quick-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .simple-mode .phrase-grid { grid-template-columns: minmax(0, 1fr); }
+}
