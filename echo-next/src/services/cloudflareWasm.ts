@@ -1,4 +1,6 @@
 import * as ort from "onnxruntime-web";
+import wasmUrl from "../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url";
+import mjsUrl from "../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs?url";
 
 // Cloudflare Pages has a 25 MiB per-file limit. Keep the ONNX Runtime binary
 // as one gzip asset rather than serving gzip bytes with a .wasm extension.
@@ -7,6 +9,13 @@ import * as ort from "onnxruntime-web";
 let setupPromise: Promise<void> | undefined;
 
 export async function prepareCloudflareWasm(): Promise<void> {
+  // Override the Transformers CDN loader with the exact local runtime version.
+  // A mismatched .mjs file cannot instantiate the WASM binary.
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.wasmPaths = {
+    mjs: new URL(mjsUrl, location.href).href,
+    wasm: new URL(wasmUrl, location.href).href,
+  };
   if (import.meta.env.MODE !== "cloudflare") return;
   if (!setupPromise) {
     setupPromise = (async () => {
