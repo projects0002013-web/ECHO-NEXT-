@@ -45,6 +45,7 @@ self.addEventListener("fetch", (event) => {
       // Offline: serve the last fully cached app shell below.
     }
 
+    if(url.pathname===CONFIG.base+"about/")return (await cache.match(CONFIG.base+"about/index.html"))||Response.error();
     return (
       (await cache.match(request, { ignoreSearch: true })) ||
       (request.mode === "navigate"

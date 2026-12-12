@@ -32,6 +32,7 @@ if (cloudflare) {
 }
 const files = [
   "index.html",
+  "about/index.html",
   "icon.svg",
   "icon-192.png",
   "icon-512.png",

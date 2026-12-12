@@ -10,7 +10,7 @@ import {
   synthesizeLocalAI,
 } from "./localAi";
 import {
-  cancelSupertonicOperations,
+  cancelSupertonicGeneration,
   isSupertonicModelCached,
   loadSupertonic,
   loadSupertonicPreferences,
@@ -29,6 +29,7 @@ export type Voice = {
 
 export function speechLocale(language: string): string {
   const normalized = language.trim().replace("_", "-");
+  if (normalized.toLowerCase() === "kk") return "kk-KZ";
   if (normalized.toLowerCase() === "ru") return "ru-RU";
   if (normalized.toLowerCase() === "be") return "be-BY";
   if (normalized.toLowerCase() === "en") return "en-US";
@@ -75,7 +76,9 @@ export class BrowserSpeech implements SpeechEngine {
     const requestedLanguage = requestedLocale.split("-")[0].toLowerCase();
     const availableVoices = speechSynthesis.getVoices();
     const matchingVoices = availableVoices.filter(
-      (v) => v.lang.toLowerCase().split("-")[0] === requestedLanguage,
+      (v) =>
+        (s.speechMode === "system" || v.localService) &&
+        v.lang.toLowerCase().split("-")[0] === requestedLanguage,
     );
     if (matchingVoices.length === 0) {
       throw new Error(
@@ -85,6 +88,7 @@ export class BrowserSpeech implements SpeechEngine {
     return new Promise<void>((resolve, reject) => {
       const u = new SpeechSynthesisUtterance(text);
       u.lang = requestedLocale;
+      u.volume = s.volume ?? 1;
       u.rate = s.rate;
       u.pitch = s.pitch;
       const selectedVoice = matchingVoices.find((v) => v.voiceURI === s.voice);
@@ -115,6 +119,8 @@ interface NativeSpeech {
     voice: string;
     rate: number;
     pitch: number;
+    volume: number;
+    localOnly: boolean;
   }): Promise<void>;
   stop(): Promise<void>;
 }
@@ -132,6 +138,8 @@ class AndroidSpeech implements SpeechEngine {
       voice: s.voice,
       rate: s.rate,
       pitch: s.pitch,
+      volume: s.volume ?? 1,
+      localOnly: s.speechMode !== "system",
     });
   }
 
@@ -148,10 +156,11 @@ function stopGeneratedAudio(): void {
   stopActiveAudio?.();
 }
 
-function playGeneratedAudio(blob: Blob): Promise<void> {
+function playGeneratedAudio(blob: Blob, volume = 1): Promise<void> {
   stopGeneratedAudio();
   const url = URL.createObjectURL(blob);
   const player = new Audio(url);
+  player.volume = volume;
   activeAudio = player;
 
   return new Promise<void>((resolve, reject) => {
@@ -201,13 +210,26 @@ export class HybridSpeech implements SpeechEngine {
     const clean = text.trim();
     if (!clean) return;
     const requestId = ++speechRequestId;
+    cancelLocalAIGeneration();
+    cancelSupertonicGeneration();
     const isCurrentRequest = () => requestId === speechRequestId;
     stopGeneratedAudio();
     await this.system.stop().catch(() => undefined);
     if (!isCurrentRequest()) return;
     const locale = speechLocale(language);
     const languageCode = locale.split("-")[0].toLowerCase();
-    const installedSystemVoices = await this.system.voices().catch(() => []);
+    if (settings.speechMode === "system") {
+      return this.system.speak(
+        clean,
+        adaptiveSpeechSettings(clean, settings),
+        language,
+      );
+    }
+    const [installedSystemVoices, supertonicInstalled] = await Promise.all([
+      this.system.voices().catch(() => []),
+      isSupertonicModelCached().catch(() => false),
+    ]);
+    if (!isCurrentRequest()) return;
     const systemVoiceAvailable =
       installedSystemVoices.length === 0 ||
       installedSystemVoices.some(
@@ -216,9 +238,7 @@ export class HybridSpeech implements SpeechEngine {
 
     // No cloud provider is configured yet. Do not mistake a network connection
     // for an available online TTS service.
-    const [supertonicInstalled] = await Promise.all([
-      isSupertonicModelCached().catch(() => false),
-    ]);
+
     const kokoroInstalled = isLocalAIReady() || hasLocalAIInstallConsent();
     const route = resolveVoiceRoute({
       isOnline: typeof navigator !== "undefined" && navigator.onLine,
@@ -228,12 +248,26 @@ export class HybridSpeech implements SpeechEngine {
       kokoroInstalled,
       systemVoiceAvailable,
       modePreference: settings.speechMode,
-      preferredOfflineEngine:
-        settings.speechMode === "system" ? "system" : undefined,
     });
 
-    if (route.engine === "system" && settings.speechMode !== "system") {
-      throw new NeuralVoiceUnavailableError(locale);
+    const fallback = async (error?: unknown) => {
+      if (!isCurrentRequest()) return;
+      if (
+        !settings.localFallback ||
+        !installedSystemVoices.some(
+          (v) =>
+            v.local && v.language.toLowerCase().split("-")[0] === languageCode,
+        )
+      )
+        throw new NeuralVoiceUnavailableError(locale, error);
+      await this.system.speak(
+        clean,
+        adaptiveSpeechSettings(clean, settings),
+        language,
+      );
+    };
+    if (route.engine === "system") {
+      return fallback();
     }
 
     if (route.engine === "kokoro") {
@@ -247,13 +281,11 @@ export class HybridSpeech implements SpeechEngine {
           adaptiveSpeechSettings(clean, settings).rate,
         );
         if (!isCurrentRequest()) return;
-        await playGeneratedAudio(audio);
+        await playGeneratedAudio(audio, settings.volume);
         return;
       } catch (error) {
-        if (isCurrentRequest())
-          throw new NeuralVoiceUnavailableError(locale, error);
+        return fallback(error);
       }
-      if (!isCurrentRequest()) return;
     }
 
     if (route.engine === "supertonic") {
@@ -277,13 +309,11 @@ export class HybridSpeech implements SpeechEngine {
           settings.adaptiveVoice === "smart",
         );
         if (!isCurrentRequest()) return;
-        await playGeneratedAudio(audio);
+        await playGeneratedAudio(audio, settings.volume);
         return;
       } catch (error) {
-        if (isCurrentRequest())
-          throw new NeuralVoiceUnavailableError(locale, error);
+        return fallback(error);
       }
-      if (!isCurrentRequest()) return;
     }
 
     if (isCurrentRequest()) {
@@ -297,7 +327,7 @@ export class HybridSpeech implements SpeechEngine {
 
   async stop() {
     cancelLocalAIGeneration();
-    cancelSupertonicOperations();
+    cancelSupertonicGeneration();
     speechRequestId++;
     stopGeneratedAudio();
     await this.system.stop();
@@ -311,8 +341,8 @@ const systemSpeech: SpeechEngine =
 
 /**
  * Main ECHO speech entry point. It prefers already-installed offline neural
- * models. Device speech is used only when the user explicitly selects the
- * emergency system mode; model failures are surfaced instead of hidden.
+ * models. Device speech requires explicit device mode or local fallback
+ * consent. Fallback never selects a network voice.
  * Online TTS will be added only after a real provider and secure backend exist.
  */
 export const speech: SpeechEngine = new HybridSpeech(systemSpeech);

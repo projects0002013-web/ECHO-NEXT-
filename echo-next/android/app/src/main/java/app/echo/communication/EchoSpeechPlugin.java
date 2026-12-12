@@ -51,21 +51,25 @@ public class EchoSpeechPlugin extends Plugin {
         String selected=call.getString("voice","");
         Set<Voice> voices=tts.getVoices();
         Voice matching=null;
+        if(voices==null){call.reject("No installed voices");return;}
         if(voices!=null){
             for(Voice v:voices){
+                if(call.getBoolean("localOnly",false)&&v.isNetworkConnectionRequired())continue;
                 if(!requestedLanguage.equalsIgnoreCase(v.getLocale().getLanguage()))continue;
                 if(v.getName().equals(selected)){matching=v;break;}
                 if(matching==null||(!v.isNetworkConnectionRequired()&&matching.isNetworkConnectionRequired()))matching=v;
             }
             if(matching==null){call.reject("No installed Android speech voice for "+locale.toLanguageTag()+". Install a matching language pack.");return;}
-            tts.setVoice(matching);
+            if(tts.setVoice(matching)==TextToSpeech.ERROR){call.reject("Voice unavailable");return;}
         }
         tts.setSpeechRate(call.getFloat("rate",1f));tts.setPitch(call.getFloat("pitch",1f));
         AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
         tts.setAudioAttributes(attrs);
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).setOnAudioFocusChangeListener(change->{if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)getActivity().runOnUiThread(this::stopInternal);}).build();
         if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){call.reject("Audio is currently in use by another application.");return;}
-        current=call;if(tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,call.getCallbackId())==TextToSpeech.ERROR)finish(call.getCallbackId(),"Speech engine failed to start.");
+        android.os.Bundle params=new android.os.Bundle();
+        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,call.getFloat("volume",1f));
+        current=call;if(tts.speak(text,TextToSpeech.QUEUE_FLUSH,params,call.getCallbackId())==TextToSpeech.ERROR)finish(call.getCallbackId(),"Speech engine failed to start.");
     });}
     private void finish(String id,String error){if(current!=null&&current.getCallbackId().equals(id)){PluginCall call=current;current=null;if(focus!=null)audio.abandonAudioFocusRequest(focus);if(error==null)call.resolve();else call.reject(error);}}
     private void stopInternal(){if(tts!=null)tts.stop();if(current!=null)finish(current.getCallbackId(),null);}

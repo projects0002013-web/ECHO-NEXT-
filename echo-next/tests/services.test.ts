@@ -431,3 +431,12 @@ it("requires explicit consent and valid text for personalized synthesis", () => 
   expect(() => validateVoiceRequest("", true)).toThrow();
   expect(() => validateVoiceRequest("Hello", true)).not.toThrow();
 });
+it.each([true,false])("limits automatic fallback to offline voices (local=%s)",async(local)=>{
+ vi.stubGlobal("caches",undefined)
+ vi.stubGlobal("localStorage",{getItem:()=>null})
+ const system={voices:async()=>[{id:"en",name:"English",language:"en-US",local}],stop:async()=>{},speak:vi.fn(async()=>{})}
+ const request=new HybridSpeech(system).speak("Hello",{...initialState().settings,localFallback:true})
+ if(local) await request
+ else await expect(request).rejects.toBeInstanceOf(NeuralVoiceUnavailableError)
+ expect(system.speak).toHaveBeenCalledTimes(local?1:0)
+})

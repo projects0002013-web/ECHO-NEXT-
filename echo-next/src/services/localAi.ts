@@ -1,3 +1,4 @@
+import {suffix} from "../database/profile";
 import { prepareCloudflareWasm } from "./cloudflareWasm";
 import {
   ModelIntegrityError,
@@ -40,7 +41,7 @@ export const AI_VOICES = [
 ] as const;
 export type AIVoice = (typeof AI_VOICES)[number]["id"];
 
-const PREFERENCES_KEY = "echo-kokoro-preferences-v1";
+const PREFERENCES_KEY = "echo-kokoro-preferences-v1" + suffix;
 export function loadLocalAIPreferences(): { voice: AIVoice } {
   try {
     const saved = JSON.parse(

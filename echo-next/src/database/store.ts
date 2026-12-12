@@ -1,8 +1,17 @@
+import { suffix } from "./profile";
+import { matches } from "../services/communication";
 import { openDB } from "idb";
 import { z } from "zod";
 export const settingsSchema = z.object({
+  volume: z.number().min(0).max(1).optional(),
+  localFallback: z.boolean().optional(),
+  noHistory: z.boolean().optional(),
+  statistics: z.boolean().optional(),
+  noHints: z.boolean().optional(),
+  oneHand: z.boolean().optional(),
+  columns: z.number().int().min(0).max(4).optional(),
   theme: z.enum(["light", "dark", "system"]),
-  language: z.enum(["en", "ru", "be"]),
+  language: z.enum(["en", "ru", "be", "kk"]),
   adaptiveVoice: z.enum(["off", "smart"]).default("off"),
   speechMode: z.enum(["auto", "system", "neural"]).default("auto"),
   rate: z.number().min(0.5).max(2),
@@ -14,15 +23,25 @@ export const settingsSchema = z.object({
   highContrast: z.boolean().default(false),
 });
 const categorySchema = z.object({
+  color: z
+    .string()
+    .regex(/^#[a-f0-9]{6}$/i)
+    .optional(),
   id: z.string().min(1).max(100),
   name: z.string().trim().min(1).max(60),
 });
 const phraseSchema = z.object({
   id: z.string().min(1).max(100),
+  image: z
+    .string()
+    .max(40000)
+    .regex(/^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i)
+    .optional(),
+  icon: z.string().max(16).optional(),
   text: z.string().trim().min(1).max(2000),
   categoryId: z.string().max(100),
   favorite: z.boolean(),
-  language: z.enum(["en", "ru", "be"]),
+  language: z.enum(["en", "ru", "be", "kk"]),
   order: z.number().int().nonnegative(),
 });
 const profileSchema = z.object({
@@ -35,6 +54,12 @@ const profileSchema = z.object({
 export const stateSchema = z
   .object({
     version: z.literal(1),
+    usage: z
+      .object({
+        spoken: z.number().int().nonnegative(),
+        shown: z.number().int().nonnegative(),
+      })
+      .optional(),
     categories: z.array(categorySchema).max(100),
     phrases: z.array(phraseSchema).max(5000),
     history: z
@@ -50,6 +75,11 @@ export const stateSchema = z
     profiles: z.array(profileSchema).max(50),
   })
   .superRefine((s, c) => {
+    if (
+      s.phrases.reduce((total, p) => total + (p.image?.length ?? 0), 0) >
+      6000000
+    )
+      c.addIssue({ code: "custom", message: "Image limit exceeded" });
     for (const items of [s.categories, s.phrases, s.profiles, s.history])
       if (new Set(items.map((x) => x.id)).size !== items.length)
         c.addIssue({ code: "custom", message: "Duplicate identifiers" });
@@ -164,13 +194,27 @@ export function initialState(): State {
     profiles: [],
   };
 }
+let connection: ReturnType<typeof connect> | undefined;
 const db = () =>
-  openDB("echo-next", 1, {
+  (connection ??= connect().catch((error) => {
+    connection = undefined;
+    throw error;
+  }));
+function connect() {
+  return openDB("echo-next" + suffix, 1, {
+    blocking() {
+      void connection?.then((d) => d.close());
+      connection = undefined;
+    },
+    terminated() {
+      connection = undefined;
+    },
     upgrade(db) {
       db.createObjectStore("state");
       db.createObjectStore("clips", { keyPath: "id" });
     },
   });
+}
 export async function loadState(): Promise<State> {
   const d = await db();
   const value = await d.get("state", "current");
@@ -199,14 +243,20 @@ export function searchPhrases(
   category = "",
   favorite = false,
 ) {
-  return s.phrases
+  const cards = s.phrases
     .filter(
       (p) =>
-        (!category || p.categoryId === category) &&
-        (!favorite || p.favorite) &&
-        p.text.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
+        (!category || p.categoryId === category) && (!favorite || p.favorite),
     )
     .sort((a, b) => a.order - b.order);
+  const needle = query.trim().toLowerCase();
+  if (!needle) return cards;
+  const exact = cards.filter((p) => p.text.toLowerCase().includes(needle));
+  if (exact.length) return exact;
+  const names = new Map(s.categories.map((c) => [c.id, c.name]));
+  return cards.filter((p) =>
+    matches(p.text + " " + (names.get(p.categoryId) ?? ""), needle),
+  );
 }
 export function removeCategory(s: State, id: string): State {
   return {
@@ -291,18 +341,21 @@ export async function exportBackup(s: State) {
       }),
     })),
   );
-  return JSON.stringify(
-    { format: "echo-backup", state: s, clips: encoded },
-    null,
-    2,
-  );
+  const content = { format: "echo-backup", state: s, clips: encoded };
+  const data = JSON.stringify({ ...content, sha256: await checksum(content) });
+  if (data.length > 50 * 1024 * 1024) throw Error("Backup exceeds 50 MB");
+  return data;
 }
 export function parseBackup(text: string) {
   if (text.length > 50 * 1024 * 1024) throw new Error("Backup exceeds 50 MB");
   return backupSchema.parse(JSON.parse(text));
 }
 export async function restoreBackup(text: string) {
-  const parsed = parseBackup(text);
+  if (text.length > 50 * 1024 * 1024) throw Error("Backup exceeds 50 MB");
+  const { sha256, ...content } = JSON.parse(text);
+  const parsed = backupSchema.parse(content);
+  if (sha256 !== undefined && sha256 !== (await checksum(content)))
+    throw Error("Backup checksum mismatch");
   const clips = parsed.clips.map((c) => ({
     id: c.id,
     name: c.name,
@@ -325,4 +378,72 @@ export async function eraseData() {
   await tx.objectStore("state").clear();
   await tx.objectStore("clips").clear();
   await tx.done;
+}
+
+async function checksum(value: unknown) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(value)),
+  );
+  return Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+export async function exportCards({ categories, phrases }: State) {
+  const content = { categories, phrases };
+  const data = JSON.stringify({
+    format: "echo-cards-1",
+    content,
+    sha256: await checksum(content),
+  });
+  if (new Blob([data]).size > 16 * 1024 * 1024)
+    throw Error("Card collection exceeds 16 MiB");
+  return data;
+}
+export async function readCards(text: string) {
+  if (text.length > 16 * 1024 * 1024) throw Error("File too large");
+  const { format, content, sha256 } = JSON.parse(text);
+  if (
+    format !== "echo-cards-1" ||
+    !content ||
+    sha256 !== (await checksum(content))
+  )
+    throw Error("Checksum mismatch");
+  const { categories, phrases } = stateSchema.parse({
+    ...initialState(),
+    categories: content.categories,
+    phrases: content.phrases,
+  });
+  const ids = new Map(categories.map((c) => [c.id, crypto.randomUUID()]));
+  return {
+    categories: categories.map((c) => ({ ...c, id: ids.get(c.id)! })),
+    phrases: phrases.map((p) => ({
+      ...p,
+      id: crypto.randomUUID(),
+      categoryId: ids.get(p.categoryId)!,
+    })),
+  };
+}
+export async function thumbnail(file: File) {
+  if (
+    !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+    file.size > 5000000
+  )
+    throw Error("Invalid image");
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    const ratio = 128 / Math.max(image.width, image.height);
+    canvas.width = Math.max(1, Math.round(image.width * ratio));
+    canvas.height = Math.max(1, Math.round(image.height * ratio));
+    canvas
+      .getContext("2d")!
+      .drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.72);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

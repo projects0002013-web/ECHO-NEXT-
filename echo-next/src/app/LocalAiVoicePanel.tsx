@@ -12,7 +12,7 @@ import {
   type AIVoice,
 } from "../services/localAi";
 
-type UILanguage = "en" | "ru" | "be";
+type UILanguage = "en" | "ru" | "be" | "kk";
 export default function LocalAiVoicePanel({
   language,
 }: {
