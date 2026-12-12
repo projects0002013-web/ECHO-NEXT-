@@ -21,7 +21,7 @@ export default function OfflineVoicePackPanel({ settings }: { settings: Settings
       setMessage(ru ? "Не удалось скачать. Проверьте интернет и повторите." : "Download failed. Check connection and retry.");
     } finally { setBusy(false); }
   }
-  return <section className="panel">
+  return <section id="offline-pack" className="panel">
     <h2>ECHO Offline Voice Pack · RU</h2>
     <p>{ru ? "Готовые русские слова и фразы мужским голосом ECHO. Без загрузки модели и без системного голоса." : "Prerecorded Russian phrases in the ECHO male voice. No model or system voice required."}</p>
     <button disabled={busy} onClick={() => void install()}>{count ? (ru ? "Обновить пакет" : "Update pack") : (ru ? "Скачать офлайн-голос" : "Download offline voice")}</button>
