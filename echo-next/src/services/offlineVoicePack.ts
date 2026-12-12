@@ -1,10 +1,10 @@
 type Entry = [number, number, number];
 type Pack = { version: number; voice: string; shards: number; phrases: Record<string, Entry> };
-const CACHE = "echo-russian-voice-pack-v1";
+const CACHE = "echo-russian-voice-pack-v2";
 const base = () => new URL(import.meta.env.BASE_URL + "voice-pack/", location.origin);
 const url = (file: string) => new URL(file, base()).href;
 export const normalizePackPhrase = (text: string) =>
-  text.normalize("NFC").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[.!?…]+$/u, "").trim().replace(/\s+/g, " ");
+  text.trim().normalize("NFC").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[.!?…]+$/u, "").trim().replace(/\s+/g, " ");
 async function index(cache: Cache): Promise<Pack | undefined> {
   const response = await cache.match(url("index.json"));
   return response ? await response.json() as Pack : undefined;
@@ -24,7 +24,7 @@ export async function installVoicePack(progress: (done: number, total: number) =
   const response = await fetch(url("index.json"));
   if (!response.ok) throw new Error("Voice pack unavailable");
   const pack = await response.json() as Pack;
-  if (pack.version !== 1 || pack.shards < 1 || pack.shards > 100) throw new Error("Invalid voice pack");
+  if (pack.version !== 2 || pack.shards < 1 || pack.shards > 100) throw new Error("Invalid voice pack");
   progress(0, pack.shards);
   for (let i = 0; i < pack.shards; i++) {
     const key = url(`pack-${i}.bin`);
@@ -61,4 +61,28 @@ export async function getPackedSpeech(text: string): Promise<Blob | undefined> {
   const bytes = await response.arrayBuffer();
   if (offset + length > bytes.byteLength) return;
   return new Blob([bytes.slice(offset, offset + length)], { type: "audio/mpeg" });
+}
+
+/** Only use a complete sequence: never omit an unknown word. */
+export function splitPackedPhrase(text: string, phrases: string[]): string[] | undefined {
+  const words = normalizePackPhrase(text).split(/\s+/u);
+  if (words.length < 2 || words.length > 100) return;
+  const available = new Map(phrases.map(p => [normalizePackPhrase(p), p]));
+  const paths: (string[] | undefined)[] = Array(words.length + 1);
+  paths[words.length] = [];
+  for (let i = words.length - 1; i >= 0; i--) {
+    for (let j = words.length; j > i; j--) {
+      const phrase = available.get(words.slice(i, j).join(" "));
+      if (phrase && paths[j]) { paths[i] = [phrase, ...paths[j]!]; break; }
+    }
+  }
+  return paths[0];
+}
+export async function getPackedSequence(text: string): Promise<Blob[] | undefined> {
+  const exact = await getPackedSpeech(text);
+  if (exact) return [exact];
+  const sequence = splitPackedPhrase(text, await listPackedPhrases());
+  if (!sequence) return;
+  const blobs = await Promise.all(sequence.map(getPackedSpeech));
+  if (blobs.every((b): b is Blob => !!b)) return blobs;
 }

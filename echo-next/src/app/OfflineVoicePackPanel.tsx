@@ -23,7 +23,7 @@ export default function OfflineVoicePackPanel({ settings }: { settings: Settings
   }
   return <section className="panel">
     <h2>ECHO Offline Voice Pack · RU</h2>
-    <p>{ru ? "Готовые русские слова и фразы нейроголосом Piper Denis. Без загрузки модели и без системного голоса." : "Prerecorded Russian phrases in the Piper Denis neural voice. No model or system voice required."}</p>
+    <p>{ru ? "Готовые русские слова и фразы мужским голосом ECHO. Без загрузки модели и без системного голоса." : "Prerecorded Russian phrases in the ECHO male voice. No model or system voice required."}</p>
     <button disabled={busy} onClick={() => void install()}>{count ? (ru ? "Обновить пакет" : "Update pack") : (ru ? "Скачать офлайн-голос" : "Download offline voice")}</button>
     <p role="status">{count ? `${count} ${ru ? "слов и фраз доступны" : "words and phrases available"}` : ""} {message}</p>
     {count > 0 && <button onClick={() => { void speech.speak("Привет", {...settings, speechMode: "neural"}, "ru").catch(() => setMessage(ru ? "Не удалось воспроизвести." : "Playback failed.")); }}>{ru ? "Проверить голос" : "Preview voice"}</button>}
@@ -34,6 +34,6 @@ export default function OfflineVoicePackPanel({ settings }: { settings: Settings
         {phrases.filter(p => normalizePackPhrase(p).includes(normalizePackPhrase(query))).map(p => <button key={p} onClick={() => { void speech.speak(p, {...settings, speechMode: "neural"}, "ru").catch(() => setMessage(ru ? "Не удалось воспроизвести." : "Playback failed.")); }}>{p}</button>)}
       </div>
     </details>}
-    <p>{ru ? "Только точные готовые фразы; произвольный текст пока требует отдельной модели." : "Exact prerecorded phrases only; arbitrary text still requires a separate model."}</p>
+    <p>{ru ? "Готовые фразы и предложения из слов базы. Если слова нет, используется локальная модель." : "Ready phrases and combinations of recorded words. Unknown words use a local model."}</p>
   </section>;
 }
