@@ -1,4 +1,4 @@
-import { getPackedSpeech } from "./offlineVoicePack";
+import { getPackedSequence } from "./offlineVoicePack";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { Settings } from "../database/store";
 import { adaptiveSpeechSettings } from "./adaptiveSpeech";
@@ -209,10 +209,13 @@ export class HybridSpeech implements SpeechEngine {
     const locale = speechLocale(language);
     const languageCode = locale.split("-")[0].toLowerCase();
     if (languageCode === "ru" && settings.speechMode !== "system") {
-      const packed = await getPackedSpeech(clean).catch(() => undefined);
+      const packed = await getPackedSequence(clean).catch(() => undefined);
       if (!isCurrentRequest()) return;
       if (packed) {
-        await playGeneratedAudio(packed);
+        for (const clip of packed) {
+          if (!isCurrentRequest()) return;
+          await playGeneratedAudio(clip);
+        }
         return;
       }
     }
