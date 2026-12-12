@@ -129,6 +129,7 @@ export default function App() {
   const [state, setState] = useState<State>(initialState),
     [ready, setReady] = useState(false),
     [fatal, setFatal] = useState("");
+  const [simpleMode, setSimpleMode] = useState(false);
   const [guide, setGuide] = useState<number | null>(() => firstVisit() ? 0 : null);
   const [route, setPage] = useState<Page>(readRoute),
     [text, setText] = useState(""),
@@ -774,7 +775,7 @@ export default function App() {
   );
   function card(p: Phrase) {
     return (
-      <article className="phrase-card" key={p.id}>
+      <article className={`phrase-card ${speaking && lastText.current === p.text ? "speaking-card" : ""}`} key={p.id}>
         <button
           className="phrase-speak"
           onClick={() => void say(p.text, p.language)}
@@ -789,6 +790,7 @@ export default function App() {
           </span>
           <button
             className={`icon favorite ${p.favorite ? "selected" : ""}`}
+            aria-pressed={p.favorite}
             aria-label={t(
               p.favorite ? "Remove favorite" : "Add favorite",
               p.favorite ? "Убрать из избранного" : "В избранное",
@@ -938,6 +940,7 @@ export default function App() {
         <div className="filters">
           <button
             className={!category && !favorites ? "active" : ""}
+            aria-pressed={!category && !favorites}
             onClick={() => {
               setCategory("");
               setFavorites(false);
@@ -947,6 +950,7 @@ export default function App() {
           </button>
           <button
             className={favorites ? "active" : ""}
+            aria-pressed={favorites}
             onClick={() => {
               setFavorites(!favorites);
               setCategory("");
@@ -958,6 +962,7 @@ export default function App() {
           {state.categories.map((c) => (
             <button
               className={category === c.id ? "active" : ""}
+              aria-pressed={category === c.id}
               key={c.id}
               onClick={() => {
                 setCategory(c.id);
@@ -1007,7 +1012,7 @@ export default function App() {
       </main>
     );
   return (
-    <div className={`app ${s.cardSize}`}>
+    <div className={`app ${s.cardSize} ${simpleMode && guide === null && (page === "home" || page === "communicate") ? "simple-mode" : ""}`}>
       {guide !== null && <Guide language={s.language} index={guide} change={setGuide} />}
       <a
         className="skip-link"
@@ -1215,8 +1220,28 @@ export default function App() {
           )}
           {(page === "home" || page === "communicate") && (
             <>
+              <section className="quick-communication" aria-label={s.language === "be" ? "Хуткія адказы" : t("Quick responses", "Быстрые ответы")}>
+                <div className="quick-heading">
+                  <h2>{s.language === "be" ? "Хуткія адказы" : t("Quick responses", "Быстрые ответы")}</h2>
+                  {guide === null && <button className="outline" aria-pressed={simpleMode} onClick={() => setSimpleMode(!simpleMode)}>
+                    {s.language === "be" ? (simpleMode ? "Звычайны рэжым" : "Просты рэжым") : simpleMode ? t("Standard mode", "Обычный режим") : t("Simple mode", "Простой режим")}
+                  </button>}
+                </div>
+                <div className="quick-actions">
+                  {(s.language === "ru" ? ["Да", "Нет", "Помогите"] : s.language === "be" ? ["Так", "Не", "Дапамажыце"] : ["Yes", "No", "Help me"]).map((value) => (
+                    <button key={value} className="outline quick-response" onClick={() => void say(value, s.language)}>{value}</button>
+                  ))}
+                  <button className="outline" onClick={() => void stop()}>{s.language === "be" ? "Спыніць" : t("Stop audio", "Остановить звук")}</button>
+                </div>
+              </section>
               {composer()}
-              {page === "home" ? (
+              {simpleMode && guide === null ? (
+                <section aria-label={t("Phrase collection", "Коллекция фраз")}>
+                  {filterBar()}
+                  <div className="phrase-grid communicate-grid">{searchPhrases(state, query, category, favorites).map(card)}</div>
+                  {!searchPhrases(state, query, category, favorites).length && empty()}
+                </section>
+              ) : page === "home" ? (
                 <div className="home-columns">
                   <div>
                     <div className="section-head">
@@ -2167,12 +2192,15 @@ export default function App() {
                       onChange={(e) =>
                         setting(
                           "cardSize",
-                          e.target.value as "comfortable" | "compact",
+                          e.target.value as "comfortable" | "compact" | "large",
                         )
                       }
                     >
                       <option value="comfortable">
                         {t("Comfortable", "Просторный")}
+                      </option>
+                      <option value="large">
+                        {s.language === "be" ? "Вялікі" : t("Large", "Крупный")}
                       </option>
                       <option value="compact">
                         {t("Compact", "Компактный")}

@@ -689,3 +689,19 @@ test("duplicate a phrase without replacing the original", async ({ page }) => {
   await search.fill("Original phrase for duplication");
   await expect(page.locator(".library-row")).toHaveCount(2);
 });
+
+test("quick communication and simple mode work with keyboard navigation", async ({ page }) => {
+  await page.goto("./");
+  const quick = page.getByRole("region", { name: "Quick responses" });
+  await expect(quick.getByRole("button", { name: "Yes", exact: true })).toBeVisible();
+  await expect(quick.getByRole("button", { name: "No", exact: true })).toBeVisible();
+  await expect(quick.getByRole("button", { name: "Stop audio" })).toBeEnabled();
+  const toggle = quick.getByRole("button", { name: "Simple mode" });
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".app")).toHaveClass(/simple-mode/);
+  await expect(page.getByRole("searchbox").or(page.getByRole("textbox", { name: "Search phrases" }))).toBeVisible();
+  await expect(page.getByRole("button", { name: "All phrases" })).toHaveAttribute("aria-pressed", "true");
+  await quick.getByRole("button", { name: "Standard mode" }).click();
+  await expect(page.locator(".app")).not.toHaveClass(/simple-mode/);
+});

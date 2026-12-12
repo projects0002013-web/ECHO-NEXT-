@@ -9,7 +9,7 @@ export const settingsSchema = z.object({
   pitch: z.number().min(0.5).max(2),
   voice: z.string().max(500),
   textSize: z.number().min(14).max(24),
-  cardSize: z.enum(["comfortable", "compact"]),
+  cardSize: z.enum(["comfortable", "compact", "large"]),
   reducedMotion: z.boolean(),
   highContrast: z.boolean().default(false),
 });
