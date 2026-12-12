@@ -646,3 +646,18 @@ test("Communicate offers explicit speech language and labels neural engines rath
   await language.selectOption("en");
   await expect(composer.getByRole("button", { name: "Active speech engine. Open Voice Studio" })).toContainText(/Kokoro|Supertonic|English neural/);
 });
+
+test("composer copies messages and preserves text when clearing accidentally", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("./");
+  await page.getByRole("button", { name: "Communicate", exact: true }).click();
+  const composer = page.locator("#composer");
+  await composer.fill("Hello, please help me communicate.");
+  await page.getByRole("button", { name: "Copy message", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Hello, please help me communicate.");
+  await page.getByRole("button", { name: "Clear text", exact: true }).click();
+  await expect(composer).toHaveValue("");
+  await page.getByRole("button", { name: "Undo clear", exact: true }).click();
+  await expect(composer).toHaveValue("Hello, please help me communicate.");
+  await expect(page.getByRole("button", { name: "Undo clear", exact: true })).toHaveCount(0);
+});

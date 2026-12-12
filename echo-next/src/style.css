@@ -2742,3 +2742,6 @@ button:disabled {
     max-width: 100%;
   }
 }
+
+.composer-tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 10px; }
+.composer-tools button { min-height: 44px; }

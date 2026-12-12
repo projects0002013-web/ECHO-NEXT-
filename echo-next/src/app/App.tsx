@@ -127,6 +127,7 @@ export default function App() {
     [fatal, setFatal] = useState("");
   const [page, setPage] = useState<Page>(readRoute),
     [text, setText] = useState(""),
+    [clearedText, setClearedText] = useState(""),
     [query, setQuery] = useState(""),
     [category, setCategory] = useState(""),
     [favorites, setFavorites] = useState(false),
@@ -359,6 +360,10 @@ export default function App() {
     "This audio format cannot be played on this device.":
       "Гэты фармат аўдыя не падтрымліваецца прыладай.",
     "Delete all personal data?": "Выдаліць усе асабістыя даныя?",
+    "Copy message": "Скапіяваць паведамленне",
+    "Message copied.": "Паведамленне скапіявана.",
+    "Could not copy message.": "Не ўдалося скапіяваць паведамленне.",
+    "Undo clear": "Аднавіць тэкст",
     "Restore this backup?": "Аднавіць гэтую рэзервовую копію?",
   };
   const t = (en: string, ru: string) =>
@@ -797,7 +802,7 @@ export default function App() {
         <textarea
           id="composer"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); setClearedText(""); }}
           onKeyDown={(event) => {
             if (
               (event.ctrlKey || event.metaKey) &&
@@ -822,6 +827,20 @@ export default function App() {
             "Подсказка: Ctrl/⌘ + Enter — произнести",
           )}
         </p>
+        <div className="composer-tools">
+          <button type="button" className="outline" disabled={!text.trim()} onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(text);
+              setNotice(t("Message copied.", "Сообщение скопировано."));
+            } catch {
+              setNotice(t("Could not copy message.", "Не удалось скопировать сообщение."));
+            }
+          }}>{t("Copy message", "Копировать сообщение")}</button>
+          {!text && clearedText && <button type="button" className="outline" onClick={() => {
+            setText(clearedText);
+            setClearedText("");
+          }}>{t("Undo clear", "Отменить очистку")}</button>}
+        </div>
         <div className="composer-bottom">
           <div className="composer-voice-controls">
             <label className="composer-language">
@@ -848,7 +867,7 @@ export default function App() {
               className="icon"
               aria-label={t("Clear text", "Очистить текст")}
               disabled={!text}
-              onClick={() => setText("")}
+              onClick={() => { setClearedText(text); setText(""); }}
             >
               <X size={19} />
             </button>
