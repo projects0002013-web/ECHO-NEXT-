@@ -32,7 +32,7 @@ Status: documented = present in current source/documentation, not necessarily ve
 23. Search phrases — documented
 24. Favorite phrases — documented
 25. Spoken history — documented
-26. Duplicate phrase — planned
+26. Duplicate phrase — new
 27. Import phrase pack — planned
 28. Export selected phrase pack — planned
 29. Pin frequently used phrases — planned

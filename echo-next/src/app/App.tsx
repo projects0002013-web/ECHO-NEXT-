@@ -24,6 +24,7 @@ import {
   Mic,
   Trash2,
   Pencil,
+  Copy,
   ChevronDown,
   ShieldCheck,
   Download,
@@ -78,7 +79,7 @@ import LocalAiVoicePanel from "./LocalAiVoicePanel";
 import SupertonicVoicePanel from "./SupertonicVoicePanel";
 type Page = "home" | "communicate" | "voice" | "library" | "settings";
 type Editor =
-  | { kind: "phrase"; value?: Phrase }
+  | { kind: "phrase"; value?: Phrase; duplicate?: boolean }
   | { kind: "category"; id?: string; name?: string }
   | { kind: "profile" }
   | null;
@@ -360,6 +361,7 @@ export default function App() {
     "This audio format cannot be played on this device.":
       "Гэты фармат аўдыя не падтрымліваецца прыладай.",
     "Delete all personal data?": "Выдаліць усе асабістыя даныя?",
+    "Duplicate phrase": "Дубляваць фразу",
     "Copy message": "Скапіяваць паведамленне",
     "Message copied.": "Паведамленне скапіявана.",
     "Could not copy message.": "Не ўдалося скапіяваць паведамленне.",
@@ -1509,6 +1511,13 @@ export default function App() {
                         </button>
                         <button
                           className="icon"
+                          aria-label={t("Duplicate phrase", "Дублировать фразу")}
+                          onClick={() => setEditor({ kind: "phrase", value: p, duplicate: true })}
+                        >
+                          <Copy size={16} />
+                        </button>
+                        <button
+                          className="icon"
                           aria-label={t("Delete phrase", "Удалить фразу")}
                           onClick={() =>
                             setConfirm({
@@ -2377,8 +2386,8 @@ export default function App() {
           title={
             editor.kind === "phrase"
               ? t(
-                  editor.value ? "Edit phrase" : "New phrase",
-                  editor.value ? "Редактировать фразу" : "Новая фраза",
+                  editor.duplicate ? "Duplicate phrase" : editor.value ? "Edit phrase" : "New phrase",
+                  editor.duplicate ? "Дублировать фразу" : editor.value ? "Редактировать фразу" : "Новая фраза",
                 )
               : editor.kind === "category"
                 ? t(
@@ -2592,12 +2601,12 @@ export default function App() {
           return upsertPhrase(
             { ...v, categories },
             {
-              id: editor.value?.id || crypto.randomUUID(),
+              id: editor.duplicate ? crypto.randomUUID() : editor.value?.id || crypto.randomUUID(),
               text: String(f.get("text")).trim(),
               categoryId,
               language: f.get("language") as "en" | "ru" | "be",
               favorite: isFavorite,
-              order: editor.value?.order ?? v.phrases.length,
+              order: editor.duplicate ? Math.max(-1, ...v.phrases.map(p => p.order)) + 1 : editor.value?.order ?? v.phrases.length,
             },
           );
         });

@@ -2745,3 +2745,8 @@ button:disabled {
 
 .composer-tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 10px; }
 .composer-tools button { min-height: 44px; }
+
+/* Keep all library actions reachable without horizontal swiping. */
+@media (max-width: 700px) {
+  .library-row .row-tools { flex-wrap: wrap; overflow-x: visible; }
+}

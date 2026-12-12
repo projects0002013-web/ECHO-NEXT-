@@ -661,3 +661,22 @@ test("composer copies messages and preserves text when clearing accidentally", a
   await expect(composer).toHaveValue("Hello, please help me communicate.");
   await expect(page.getByRole("button", { name: "Undo clear", exact: true })).toHaveCount(0);
 });
+
+test("duplicate a phrase without replacing the original", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "New phrase", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Phrase", exact: true }).fill("Original phrase for duplication");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  const search = page.getByRole("textbox", { name: "Search phrases" });
+  await search.fill("Original phrase for duplication");
+  await page.getByRole("button", { name: "Duplicate phrase", exact: true }).click();
+  await expect(dialog.getByRole("textbox", { name: "Phrase", exact: true })).toHaveValue("Original phrase for duplication");
+  await dialog.getByRole("textbox", { name: "Phrase", exact: true }).fill("Original phrase for duplication copy");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".library-row")).toHaveCount(2);
+  await page.reload();
+  await search.fill("Original phrase for duplication");
+  await expect(page.locator(".library-row")).toHaveCount(2);
+});
