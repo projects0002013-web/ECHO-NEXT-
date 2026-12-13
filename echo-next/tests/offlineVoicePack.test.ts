@@ -33,3 +33,19 @@ it("rejects malformed voice pack manifests without accepting incorrect offsets",
   expect(isValidVoicePack({ ...good, shards: 1.5 })).toBe(false);
   expect(isValidVoicePack({ ...good, phrases: {} })).toBe(false);
 });
+
+it("contains 197 independently addressable female clips without replacing male recordings", async () => {
+  const { isValidVoicePack } = await import("../src/services/offlineVoicePack");
+  const root = new URL("../public/voice-pack-female/", import.meta.url);
+  const pack = JSON.parse(readFileSync(new URL("index.json", root), "utf8"));
+  expect(isValidVoicePack(pack)).toBe(true);
+  expect(pack.voice).toBe("ECHO Female");
+  expect(Object.keys(pack.phrases)).toHaveLength(197);
+  expect(pack.phrases["У меня болит грудь"]).toBeDefined();
+  expect(pack.phrases["Я хочу пить"]).toBeDefined();
+  for (const [shard, offset, length] of Object.values(pack.phrases) as number[][]) {
+    const bytes = readFileSync(new URL(`pack-${shard}.bin`, root));
+    expect(offset + length).toBeLessThanOrEqual(bytes.length);
+    expect(bytes.subarray(offset, offset + 3).toString()).toBe("ID3");
+  }
+});

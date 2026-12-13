@@ -734,11 +734,13 @@ export default function App() {
   }, [ready, page]);
   const [offlinePackCount, setOfflinePackCount] = useState(0);
   useEffect(() => {
-    const refresh = () => { void voicePackStatus().then(setOfflinePackCount).catch(() => {}); };
+    let active = true;
+    setOfflinePackCount(0);
+    const refresh = () => { void voicePackStatus(s.offlineVoice).then(count => { if (active) setOfflinePackCount(count); }).catch(() => {}); };
     refresh();
     window.addEventListener("echo-voice-pack-installed", refresh);
-    return () => window.removeEventListener("echo-voice-pack-installed", refresh);
-  }, []);
+    return () => { active = false; window.removeEventListener("echo-voice-pack-installed", refresh); };
+  }, [s.offlineVoice]);
   const composerLanguage = resolveComposerSpeechLanguage(text, s.language, composerLanguageChoice);
   const neuralVoiceLabel = (language: "en" | "ru" | "be") => {
     if (s.speechMode === "system") {
@@ -748,7 +750,7 @@ export default function App() {
       return t("Belarusian neural voice unavailable", "Белорусский нейроголос недоступен");
     }
     if (language === "ru") {
-      if (offlinePackCount > 0) return `ECHO Offline · ${offlinePackCount} ${t("phrases", "фраз")}`;
+      if (offlinePackCount > 0) return `ECHO Offline · ${s.offlineVoice === "female" ? t("Female", "Женский") : t("Male", "Мужской")} · ${offlinePackCount} ${t("phrases", "фраз")}`;
       const style = loadSupertonicPreferences("ru").voice;
       return supertonicAvailable === true
         ? `Supertonic · Russian · ${style}`
@@ -2121,7 +2123,7 @@ export default function App() {
                   )}
                 </section>
               </div>
-              <OfflineVoicePackPanel settings={s} />
+              <OfflineVoicePackPanel key={s.offlineVoice} settings={s} onVoiceChange={voice => setting("offlineVoice", voice)} />
               <LocalAiVoicePanel language={s.language} />
               <SupertonicVoicePanel language={s.language} />
             </>
