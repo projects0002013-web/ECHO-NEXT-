@@ -431,3 +431,31 @@ it("requires explicit consent and valid text for personalized synthesis", () => 
   expect(() => validateVoiceRequest("", true)).toThrow();
   expect(() => validateVoiceRequest("Hello", true)).not.toThrow();
 });
+
+it("explicit device speech does not wait for model or voice discovery", async () => {
+  const system = {
+    voices: vi.fn(async () => { throw new Error("Unavailable"); }),
+    speak: vi.fn(async () => undefined),
+    stop: vi.fn(async () => undefined),
+  };
+  await new HybridSpeech(system).speak("Hello", { ...initialState().settings, speechMode: "system" });
+  expect(system.voices).not.toHaveBeenCalled();
+  expect(system.speak).toHaveBeenCalledOnce();
+});
+
+it("stopping while voice discovery is pending never starts stale speech", async () => {
+  let release!: (value: []) => void;
+  const system = {
+    voices: vi.fn(() => new Promise<[]>((resolve) => { release = resolve; })),
+    speak: vi.fn(async () => undefined),
+    stop: vi.fn(async () => undefined),
+  };
+  vi.stubGlobal("caches", undefined);
+  const engine = new HybridSpeech(system);
+  const pending = engine.speak("Hello", { ...initialState().settings, speechMode: "auto" });
+  await vi.waitFor(() => expect(system.voices).toHaveBeenCalled());
+  await engine.stop();
+  release([]);
+  await expect(pending).resolves.toBeUndefined();
+  expect(system.speak).not.toHaveBeenCalled();
+});
