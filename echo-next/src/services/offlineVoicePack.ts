@@ -1,8 +1,9 @@
 type Entry = [number, number, number];
 type Pack = { version: number; voice: string; shards: number; phrases: Record<string, Entry> };
-const CACHE = "echo-russian-voice-pack-v2";
-const base = () => new URL(import.meta.env.BASE_URL + "voice-pack/", location.origin);
-const url = (file: string) => new URL(file, base()).href;
+export type OfflineVoice = "male" | "female";
+const cacheName = (voice: OfflineVoice) => voice === "female" ? "echo-russian-female-voice-pack-v2" : "echo-russian-voice-pack-v2";
+const base = (voice: OfflineVoice) => new URL(import.meta.env.BASE_URL + (voice === "female" ? "voice-pack-female/" : "voice-pack/"), location.origin);
+const url = (file: string, voice: OfflineVoice) => new URL(file, base(voice)).href;
 export const normalizePackPhrase = (text: string) =>
   text.trim().normalize("NFC").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[.!?…]+$/u, "").trim().replace(/\s+/g, " ");
 export function isValidVoicePack(value: unknown): value is Pack {
@@ -15,25 +16,25 @@ export function isValidVoicePack(value: unknown): value is Pack {
     entry.every(Number.isSafeInteger) && entry[0] >= 0 && entry[0] < p.shards &&
     entry[1] >= 0 && entry[2] > 0 && Number.isSafeInteger(entry[1] + entry[2]));
 }
-async function index(cache: Cache): Promise<Pack | undefined> {
-  const response = await cache.match(url("index.json"));
+async function index(cache: Cache, voice: OfflineVoice): Promise<Pack | undefined> {
+  const response = await cache.match(url("index.json", voice));
   if (!response) return;
   const pack: unknown = await response.json().catch(() => undefined);
   return isValidVoicePack(pack) ? pack : undefined;
 }
-export async function voicePackStatus(): Promise<number> {
+export async function voicePackStatus(voice: OfflineVoice = "male"): Promise<number> {
   if (!("caches" in globalThis)) return 0;
-  const cache = await caches.open(CACHE);
-  const pack = await index(cache);
+  const cache = await caches.open(cacheName(voice));
+  const pack = await index(cache, voice);
   if (!pack) return 0;
   for (let i = 0; i < pack.shards; i++) {
-    if (!await cache.match(url(`pack-${i}.bin`))) return 0;
+    if (!await cache.match(url(`pack-${i}.bin`, voice))) return 0;
   }
   return Object.keys(pack.phrases).length;
 }
-export async function installVoicePack(progress: (done: number, total: number) => void): Promise<number> {
-  const cache = await caches.open(CACHE);
-  const response = await fetch(url("index.json"));
+export async function installVoicePack(progress: (done: number, total: number) => void, voice: OfflineVoice = "male"): Promise<number> {
+  const cache = await caches.open(cacheName(voice));
+  const response = await fetch(url("index.json", voice));
   if (!response.ok) throw new Error("Voice pack unavailable");
   const pack = await response.json() as Pack;
   if (!isValidVoicePack(pack)) throw new Error("Invalid voice pack");
@@ -41,7 +42,7 @@ export async function installVoicePack(progress: (done: number, total: number) =
   const downloaded: ArrayBuffer[] = [];
   let totalBytes = 0;
   for (let i = 0; i < pack.shards; i++) {
-    const key = url(`pack-${i}.bin`);
+    const key = url(`pack-${i}.bin`, voice);
     const audio = await fetch(key);
     if (!audio.ok) throw new Error("Voice pack download interrupted");
     const bytes = await audio.arrayBuffer();
@@ -53,19 +54,19 @@ export async function installVoicePack(progress: (done: number, total: number) =
     downloaded.push(bytes);
     progress(i + 1, pack.shards);
   }
-  for (let i = 0; i < downloaded.length; i++) await cache.put(url(`pack-${i}.bin`), new Response(downloaded[i]));
-  await cache.put(url("index.json"), new Response(JSON.stringify(pack)));
+  for (let i = 0; i < downloaded.length; i++) await cache.put(url(`pack-${i}.bin`, voice), new Response(downloaded[i]));
+  await cache.put(url("index.json", voice), new Response(JSON.stringify(pack)));
   return Object.keys(pack.phrases).length;
 }
-export async function listPackedPhrases(): Promise<string[]> {
+export async function listPackedPhrases(voice: OfflineVoice = "male"): Promise<string[]> {
   if (!("caches" in globalThis)) return [];
-  const pack = await index(await caches.open(CACHE));
+  const pack = await index(await caches.open(cacheName(voice)), voice);
   return pack ? Object.keys(pack.phrases) : [];
 }
-export async function getPackedSpeech(text: string): Promise<Blob | undefined> {
+export async function getPackedSpeech(text: string, voice: OfflineVoice = "male"): Promise<Blob | undefined> {
   if (!("caches" in globalThis)) return;
-  const cache = await caches.open(CACHE);
-  const pack = await index(cache);
+  const cache = await caches.open(cacheName(voice));
+  const pack = await index(cache, voice);
   if (!pack) return;
   const normalized = normalizePackPhrase(text);
   if (!normalized) return;
@@ -73,7 +74,7 @@ export async function getPackedSpeech(text: string): Promise<Blob | undefined> {
   const match = exact ? [text, exact] as [string, Entry] : Object.entries(pack.phrases).find(([phrase]) => normalizePackPhrase(phrase) === normalized);
   if (!match) return;
   const [shard, offset, length] = match[1];
-  const response = await cache.match(url(`pack-${shard}.bin`));
+  const response = await cache.match(url(`pack-${shard}.bin`, voice));
   if (!response) return;
   const bytes = await response.arrayBuffer();
   if (offset + length > bytes.byteLength) return;
@@ -95,11 +96,11 @@ export function splitPackedPhrase(text: string, phrases: string[]): string[] | u
   }
   return paths[0];
 }
-export async function getPackedSequence(text: string): Promise<Blob[] | undefined> {
-  const exact = await getPackedSpeech(text);
+export async function getPackedSequence(text: string, voice: OfflineVoice = "male"): Promise<Blob[] | undefined> {
+  const exact = await getPackedSpeech(text, voice);
   if (exact) return [exact];
-  const sequence = splitPackedPhrase(text, await listPackedPhrases());
+  const sequence = splitPackedPhrase(text, await listPackedPhrases(voice));
   if (!sequence) return;
-  const blobs = await Promise.all(sequence.map(getPackedSpeech));
+  const blobs = await Promise.all(sequence.map(p => getPackedSpeech(p, voice)));
   if (blobs.every((b): b is Blob => !!b)) return blobs;
 }

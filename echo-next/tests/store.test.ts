@@ -188,3 +188,11 @@ describe("local communication data", () => {
     expect(await getClips()).toHaveLength(0);
   });
 });
+
+it("defaults legacy settings to the male pack and preserves female selection", () => {
+  const state = initialState();
+  const legacy = { ...state.settings };
+  Reflect.deleteProperty(legacy, "offlineVoice");
+  expect(stateSchema.parse({ ...state, settings: legacy }).settings.offlineVoice).toBe("male");
+  expect(stateSchema.parse({ ...state, settings: { ...state.settings, offlineVoice: "female" } }).settings.offlineVoice).toBe("female");
+});

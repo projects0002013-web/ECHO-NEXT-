@@ -215,7 +215,7 @@ export class HybridSpeech implements SpeechEngine {
       return;
     }
     if (languageCode === "ru") {
-      const packed = await getPackedSequence(clean).catch(() => undefined);
+      const packed = await getPackedSequence(clean, settings.offlineVoice).catch(() => undefined);
       if (!isCurrentRequest()) return;
       if (packed) {
         let played = 0;
