@@ -21,3 +21,11 @@ if (!html.includes('rel="canonical" href="' + domain + '"')) {
   throw new Error("Production canonical homepage URL is missing");
 }
 console.log("Verified built sitemap.xml, robots.txt and canonical homepage URL");
+const about = await readFile("dist/about/index.html", "utf8");
+const textMap = await readFile("dist/sitemap.txt", "utf8");
+for (const url of [domain, domain + "about/"]) {
+  if (!sitemap.includes("<loc>" + url + "</loc>") || !textMap.split(/\r?\n/).includes(url)) throw new Error("Missing sitemap URL: " + url);
+}
+if (!about.includes('rel="canonical" href="' + domain + 'about/"')) throw new Error("About canonical missing");
+if (!robots.includes("Sitemap: " + domain + "sitemap.txt")) throw new Error("Text sitemap missing from robots");
+console.log("Verified public about page and both sitemap formats");

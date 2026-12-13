@@ -2416,7 +2416,7 @@ export default function App() {
             </>
           )}
           <footer className="page-footer">
-            <span>ECHO</span>
+            <a href="https://echo-next.pages.dev/about/" target="_blank" rel="noopener noreferrer">{t("About our project", "О нашем проекте")}</a>
             <span>
               {t(
                 "A voice of your own. Always.",
