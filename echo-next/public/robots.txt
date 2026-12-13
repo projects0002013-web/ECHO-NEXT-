@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://echo-next.pages.dev/sitemap.xml
+Sitemap: https://echo-next.pages.dev/sitemap.txt

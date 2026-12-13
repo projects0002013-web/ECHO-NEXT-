@@ -1,0 +1,23 @@
+name: Notify IndexNow
+on:
+  deployment_status:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  notify:
+    if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && github.event.deployment_status.environment_url == 'https://echo-next.pages.dev')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify public key and notify search engines
+        env:
+          KEY: e6bb568cc2aa65b7a75e9feb4fb8c9eb
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://echo-next.pages.dev
+          test "$(curl -fsSL --max-time 20 "$base/$KEY.txt")" = "$KEY"
+          curl -fsSL --max-time 20 "$base/about/" | grep -F 'About ECHO NEXT' >/dev/null
+          status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"host":"echo-next.pages.dev","key":"'${KEY}'","urlList":["https://echo-next.pages.dev/","https://echo-next.pages.dev/about/"]}' https://api.indexnow.org/indexnow)
+          echo "IndexNow response: $status"
+          [[ "$status" == 200 || "$status" == 202 ]]
