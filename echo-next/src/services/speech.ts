@@ -203,20 +203,34 @@ export class HybridSpeech implements SpeechEngine {
     if (!clean) return;
     const requestId = ++speechRequestId;
     const isCurrentRequest = () => requestId === speechRequestId;
+    cancelLocalAIGeneration();
     stopGeneratedAudio();
     await this.system.stop().catch(() => undefined);
     if (!isCurrentRequest()) return;
     const locale = speechLocale(language);
     const languageCode = locale.split("-")[0].toLowerCase();
-    if (languageCode === "ru" && settings.speechMode !== "system") {
+    // Explicit emergency mode must not wait on model availability or storage.
+    if (settings.speechMode === "system") {
+      await this.system.speak(clean, adaptiveSpeechSettings(clean, settings), language);
+      return;
+    }
+    if (languageCode === "ru") {
       const packed = await getPackedSequence(clean).catch(() => undefined);
       if (!isCurrentRequest()) return;
       if (packed) {
-        for (const clip of packed) {
+        let played = 0;
+        try {
+          for (const clip of packed) {
+            if (!isCurrentRequest()) return;
+            await playGeneratedAudio(clip);
+            played++;
+          }
+          return;
+        } catch (error) {
           if (!isCurrentRequest()) return;
-          await playGeneratedAudio(clip);
+          if (played > 0) throw error;
+          // A damaged first clip must not prevent a complete neural reading.
         }
-        return;
       }
     }
     const installedSystemVoices = await this.system.voices().catch(() => []);
@@ -231,6 +245,7 @@ export class HybridSpeech implements SpeechEngine {
     const [supertonicInstalled] = await Promise.all([
       isSupertonicModelCached().catch(() => false),
     ]);
+    if (!isCurrentRequest()) return;
     const kokoroInstalled = isLocalAIReady() || hasLocalAIInstallConsent();
     const route = resolveVoiceRoute({
       isOnline: typeof navigator !== "undefined" && navigator.onLine,
@@ -240,11 +255,9 @@ export class HybridSpeech implements SpeechEngine {
       kokoroInstalled,
       systemVoiceAvailable,
       modePreference: settings.speechMode,
-      preferredOfflineEngine:
-        settings.speechMode === "system" ? "system" : undefined,
     });
 
-    if (route.engine === "system" && settings.speechMode !== "system") {
+    if (route.engine === "system") {
       throw new NeuralVoiceUnavailableError(locale);
     }
 

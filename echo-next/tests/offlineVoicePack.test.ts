@@ -22,3 +22,14 @@ describe("Russian prerecorded voice pack", () => {
     }
   });
 });
+
+it("rejects malformed voice pack manifests without accepting incorrect offsets", async () => {
+  const { isValidVoicePack } = await import("../src/services/offlineVoicePack");
+  const good = { version: 2, voice: "ECHO", shards: 1, phrases: { Да: [0, 0, 10] } };
+  expect(isValidVoicePack(good)).toBe(true);
+  for (const entry of [[1, 0, 10], [0, -1, 10], [0, 0, 0], [0, 0.5, 10], [0, 0, Infinity]]) {
+    expect(isValidVoicePack({ ...good, phrases: { Да: entry } })).toBe(false);
+  }
+  expect(isValidVoicePack({ ...good, shards: 1.5 })).toBe(false);
+  expect(isValidVoicePack({ ...good, phrases: {} })).toBe(false);
+});

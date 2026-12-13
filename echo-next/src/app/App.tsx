@@ -560,6 +560,7 @@ export default function App() {
           ].slice(0, 100),
         }));
     } catch (e) {
+      if (id !== speakId.current) return;
       if (e instanceof NeuralVoiceUnavailableError) {
         setShowModelOffer(true);
         setNotice(
@@ -585,6 +586,7 @@ export default function App() {
         adaptiveSpeechSettings("Hello. This is a voice preview.", {
           ...s,
           voice: voice.id,
+          speechMode: "system",
         }),
         voice.language,
       );
@@ -595,9 +597,13 @@ export default function App() {
     }
   }
   async function stop() {
-    speakId.current++;
-    await speech.stop();
+    const id = ++speakId.current;
     setSpeaking(false);
+    try {
+      await speech.stop();
+    } catch (error) {
+      if (id === speakId.current) setNotice(error instanceof Error ? error.message : String(error));
+    }
   }
   async function endRecording() {
     if (recordBusy) return;

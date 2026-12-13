@@ -5,9 +5,21 @@ const base = () => new URL(import.meta.env.BASE_URL + "voice-pack/", location.or
 const url = (file: string) => new URL(file, base()).href;
 export const normalizePackPhrase = (text: string) =>
   text.trim().normalize("NFC").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[.!?…]+$/u, "").trim().replace(/\s+/g, " ");
+export function isValidVoicePack(value: unknown): value is Pack {
+  if (!value || typeof value !== "object") return false;
+  const p = value as Pack;
+  if (p.version !== 2 || typeof p.voice !== "string" || !Number.isInteger(p.shards) || p.shards < 1 || p.shards > 100 || !p.phrases || typeof p.phrases !== "object" || Array.isArray(p.phrases)) return false;
+  const entries = Object.entries(p.phrases);
+  return entries.length > 0 && entries.length <= 10000 && entries.every(([phrase, entry]) =>
+    !!phrase.trim() && Array.isArray(entry) && entry.length === 3 &&
+    entry.every(Number.isSafeInteger) && entry[0] >= 0 && entry[0] < p.shards &&
+    entry[1] >= 0 && entry[2] > 0 && Number.isSafeInteger(entry[1] + entry[2]));
+}
 async function index(cache: Cache): Promise<Pack | undefined> {
   const response = await cache.match(url("index.json"));
-  return response ? await response.json() as Pack : undefined;
+  if (!response) return;
+  const pack: unknown = await response.json().catch(() => undefined);
+  return isValidVoicePack(pack) ? pack : undefined;
 }
 export async function voicePackStatus(): Promise<number> {
   if (!("caches" in globalThis)) return 0;
@@ -24,19 +36,24 @@ export async function installVoicePack(progress: (done: number, total: number) =
   const response = await fetch(url("index.json"));
   if (!response.ok) throw new Error("Voice pack unavailable");
   const pack = await response.json() as Pack;
-  if (pack.version !== 2 || pack.shards < 1 || pack.shards > 100) throw new Error("Invalid voice pack");
+  if (!isValidVoicePack(pack)) throw new Error("Invalid voice pack");
   progress(0, pack.shards);
+  const downloaded: ArrayBuffer[] = [];
+  let totalBytes = 0;
   for (let i = 0; i < pack.shards; i++) {
     const key = url(`pack-${i}.bin`);
     const audio = await fetch(key);
     if (!audio.ok) throw new Error("Voice pack download interrupted");
     const bytes = await audio.arrayBuffer();
+    totalBytes += bytes.byteLength;
+    if (totalBytes > 64 * 1024 * 1024) throw new Error("Voice pack exceeds the download limit");
     for (const [shard, offset, length] of Object.values(pack.phrases)) {
       if (shard === i && (offset < 0 || length <= 0 || offset + length > bytes.byteLength)) throw new Error("Incomplete voice pack");
     }
-    await cache.put(key, new Response(bytes));
+    downloaded.push(bytes);
     progress(i + 1, pack.shards);
   }
+  for (let i = 0; i < downloaded.length; i++) await cache.put(url(`pack-${i}.bin`), new Response(downloaded[i]));
   await cache.put(url("index.json"), new Response(JSON.stringify(pack)));
   return Object.keys(pack.phrases).length;
 }
