@@ -27,7 +27,12 @@ if (cloudflare) {
   await unlink(input);
   await writeFile(
     "dist/_headers",
-    "/ort-runtime.wasm.gz\n  Content-Type: application/gzip\n  Cache-Control: public, max-age=31536000, immutable\n",
+    [
+      "/ort-runtime.wasm.gz\n  Content-Type: application/gzip\n  Cache-Control: public, max-age=31536000, immutable",
+      "/sitemap.xml\n  Content-Type: application/xml; charset=utf-8\n  Cache-Control: public, max-age=0, must-revalidate",
+      "/sitemap.txt\n  Content-Type: text/plain; charset=utf-8\n  Cache-Control: public, max-age=0, must-revalidate",
+      "/robots.txt\n  Content-Type: text/plain; charset=utf-8\n  Cache-Control: public, max-age=0, must-revalidate",
+    ].join("\n\n") + "\n",
   );
 }
 const files = [
