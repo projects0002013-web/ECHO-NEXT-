@@ -14,6 +14,8 @@ ECHO NEXT — бесплатное AAC-приложение (альтернат�
 
 **Сайт приложения:** https://echo-next.pages.dev/
 
+**Описание и инструкция:** [О проекте ECHO NEXT](https://echo-next.pages.dev/about/)
+
 **Исходный код:** https://github.com/projects0002013-web/ECHO-NEXT-
 
 ---
